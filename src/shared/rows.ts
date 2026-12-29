@@ -79,6 +79,8 @@ export type ListData<T> = {
   /** Another page exists (offset + returned < total). */
   hasMore: boolean;
   note?: string;
+  /** How many there are per service, for tools that report it (the whole list, not this page). */
+  counts?: Record<string, number>;
   /** Extra envelope fields some tools add. */
   disabledCount?: number;
   rejectionsUnavailable?: string[];

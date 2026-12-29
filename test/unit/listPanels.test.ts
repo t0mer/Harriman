@@ -82,4 +82,10 @@ describe('list rows', () => {
   it('subtitles rows default missing to an empty list', () => {
     expect(map('subtitles', env([{ service: 'bazarr', kind: 'movie', id: 1, title: 'A' }])).data.items[0]).toMatchObject({ missing: [] });
   });
+
+  it('keeps the per-service counts arr-mcp reports, numbers only', () => {
+    const r = map('missing', env([], { counts: { lidarr: 3, 'radarr/Kids': 0, bad: 'x', neg: -1, frac: 1.5 } }));
+    expect(r.data.counts).toEqual({ lidarr: 3, 'radarr/Kids': 0 });
+    expect(map('missing', env([])).data).not.toHaveProperty('counts');
+  });
 });

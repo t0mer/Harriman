@@ -19,6 +19,8 @@ function listPanel<T>(o: {
       const env = parseEnvelope(raw, o.row, onDrop);
       const top = (raw ?? {}) as Record<string, unknown>;
       const data: ListData<T> = { items: env.items, total: env.total, hasMore: env.hasMore, ...(env.note ? { note: env.note } : {}) };
+      const counts = Object.entries(env.counts ?? {}).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isInteger(e[1]) && e[1] >= 0);
+      if (counts.length > 0) data.counts = Object.fromEntries(counts);
       for (const k of o.extras ?? []) {
         const v = top[k];
         if (k === 'disabledCount' && typeof v === 'number') data.disabledCount = v;
