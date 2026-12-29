@@ -137,7 +137,7 @@ Sign in, then:
 | **Library** (`/library`) | Poster grid, 20 per page. Filters: kind, monitored, has file, watched, genre, year, minimum rating and sort. Filters, page and the open title are all in the URL, so any view is a shareable link. There is no title search, because arr-mcp has no title filter. |
 | **Calendar** (`/calendar`) | An agenda grouped by day. A date without a time stays on that calendar day. |
 | **Gaps** (`/gaps`) | Missing titles, titles below their quality cutoff, and missing subtitles. |
-| **System** (`/system`) | Services, health warnings, disk space, last scans and indexers. |
+| **System** (`/system`) | The services, with their state, latency, version and any error detail. Disk space is a chart on the Overview, and health warnings are in its status strip. |
 
 - **Kiosk mode:** add `?kiosk=1` to hide navigation and enlarge the text, for a wall display. There is no log-out button in kiosk mode.
 - **Time zone:** dates are shown in the browser's time zone. Sizes and ETAs are formatted in the browser.
@@ -215,7 +215,7 @@ When a panel cannot be loaded the API answers `502` with one of these error kind
 Other things you may see:
 
 - **Posters are missing.** Poster data only arrives when the client declares UI support, which Harriman does. Artists and books have no posters and get a plain tile.
-- **Everything says "No answer from ...".** That instance did not answer arr-mcp. The System page shows its error and remedy.
+- **Everything says "No answer from ...".** That instance did not answer arr-mcp. The status strip on the Overview shows its error and remedy, and the System page lists it as down.
 - **Every login fails with `403`.** Your reverse proxy is rewriting `Host`. Preserve it (see Security notes).
 - **Login says "Too many attempts".** See the throttling note below. Wait for the time shown.
 - **The Worker answers `503` on every `/api/*` route.** Its configuration is invalid. Check its logs for the name of the variable.

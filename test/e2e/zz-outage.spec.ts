@@ -24,6 +24,7 @@ test('a service that is down is named in the status strip, then recovers', async
 
   await control('/service-up');
   await control(`/advance?ms=${10 * MIN}`);
+  await page.goto('/'); // the status strip lives on the Overview
   await reloadFresh(page);
   await expect(page.getByTestId('status-strip')).toHaveAttribute('data-status', 'warning');
 });

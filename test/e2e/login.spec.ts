@@ -25,10 +25,10 @@ test('asks for login, shows errors, returns to the requested page, logs out', as
 
   await signIn(page);
   await expect(page).toHaveURL('/system?tab=1');
-  await expect(page.getByTestId('status-strip')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Services' })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByTestId('status-strip')).toBeVisible(); // the session survives a reload
+  await expect(page.getByRole('region', { name: 'Services' })).toBeVisible(); // the session survives a reload
 
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/login');

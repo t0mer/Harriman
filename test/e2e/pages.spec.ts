@@ -58,12 +58,13 @@ test('sizes and ETAs are formatted in the UI, dates sit on the right day', async
   await expect(agenda.getByRole('heading', { level: 3 })).toHaveText(/^(Today|Tomorrow|[A-Z][a-z]{2})/); // a day label, not a raw UTC date
 });
 
-test('system page lists services, warnings and disks', async ({ page }) => {
+test('system page shows only the services', async ({ page }) => {
   await signIn(page, '/system');
   await expect(page.getByRole('region', { name: 'Services' })).toContainText('radarr');
   await expect(page.getByRole('region', { name: 'Services' })).toContainText('Up');
-  await expect(page.getByRole('region', { name: 'Health warnings' })).toContainText('IndexerStatusCheck');
-  await expect(page.getByRole('region', { name: 'Disk space' })).toContainText('400 GB free of 1.0 TB');
+  await expect(page.locator('main section')).toHaveCount(1);
+  await expect(page.getByTestId('status-strip')).toHaveCount(0);
+  for (const gone of ['Health warnings', 'Disk space', 'Last scans', 'Indexers']) await expect(page.getByRole('region', { name: gone })).toHaveCount(0);
 });
 
 test('the theme choice sticks across reloads', async ({ page }) => {
