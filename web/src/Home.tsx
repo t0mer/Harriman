@@ -17,9 +17,11 @@ export function Home({ here }: { here: string }) {
     });
   }, [here]);
 
+  const [logoutFailed, setLogoutFailed] = useState(false);
   async function onLogout() {
-    await logout();
-    navigate('/login', true);
+    // Only leave once the server confirms the session is gone.
+    if (await logout()) navigate('/login', true);
+    else setLogoutFailed(true);
   }
 
   return (
@@ -33,6 +35,7 @@ export function Home({ here }: { here: string }) {
           </button>
         )}
       </header>
+      {logoutFailed && <p role="alert" className="text-sm text-[var(--danger)]">Could not log out. You are still signed in; try again.</p>}
       {failed ? <p>Could not load. Try again shortly.</p> : meta ? <p className="text-[var(--muted)]">Signed in. Version {meta.version}. Panels arrive in a later milestone.</p> : <p className="text-[var(--muted)]">Loading…</p>}
     </main>
   );

@@ -31,6 +31,12 @@ export async function login(username: string, password: string): Promise<LoginRe
   return { ok: false, message: `Login failed (${res.status}).` };
 }
 
-export async function logout(): Promise<void> {
-  await fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+/** True when the session is gone on the server (ended now, or already invalid). */
+export async function logout(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    return res.status === 204 || res.status === 401;
+  } catch {
+    return false;
+  }
 }

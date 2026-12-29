@@ -1,5 +1,11 @@
 const BASE = 'https://harriman.invalid';
 
+/** True for the login page itself: /login, /login/..., with or without query or hash. */
+export function isLoginPath(location: string): boolean {
+  const path = location.split(/[?#]/)[0] ?? '';
+  return path === '/login' || path.startsWith('/login/');
+}
+
 /**
  * Where to go after login. Only same-origin paths starting with a single "/" are accepted;
  * anything else (other hosts, protocol-relative, backslash tricks, control characters, the
@@ -16,6 +22,6 @@ export function safeReturnPath(raw: string | null | undefined): string {
     return '/';
   }
   if (url.origin !== BASE || url.pathname.startsWith('//')) return '/';
-  if (url.pathname === '/login') return '/';
+  if (isLoginPath(url.pathname)) return '/';
   return raw;
 }
