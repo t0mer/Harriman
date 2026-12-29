@@ -1,7 +1,8 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { apiGet, ApiError } from '../api.ts';
 import type { PanelId, PanelResponse, Meta } from '../../../src/shared/types.ts';
-import { PANEL_TTL_MS } from '../../../src/shared/ttl.ts';
+import { LIBRARY_TTL_MS, PANEL_TTL_MS } from '../../../src/shared/ttl.ts';
 import type { LibraryData, DetailsData } from '../../../src/shared/library.ts';
 import type { ListData } from '../../../src/shared/rows.ts';
 
@@ -21,7 +22,7 @@ export const useLibrary = (query: string): UseQueryResult<PanelResponse<LibraryD
   useQuery({
     queryKey: ['library', query],
     queryFn: () => apiGet<PanelResponse<LibraryData>>(`/api/library${query ? `?${query}` : ''}`, true),
-    refetchInterval: 15 * 60_000,
+    refetchInterval: LIBRARY_TTL_MS,
     placeholderData: (prev) => prev, // keep the old page visible while the next one loads
   });
 
@@ -61,4 +62,32 @@ export function usePoster(want: PosterWant, enabled: boolean): UseQueryResult<Pa
     refetchOnWindowFocus: false,
     retry: false,
   });
+}
+
+/** One title found by name and ids (one only the media server holds), cached by the server. */
+export function useTitle(t: { kind: string; title: string; year?: number | undefined; tmdb?: string | undefined; tvdb?: string | undefined } | undefined): UseQueryResult<PanelResponse<DetailsData>> {
+  const params = new URLSearchParams({ kind: t?.kind ?? '', title: t?.title ?? '' });
+  if (t?.year !== undefined) params.set('year', String(t.year));
+  if (t?.tmdb) params.set('tmdb', t.tmdb);
+  if (t?.tvdb) params.set('tvdb', t.tvdb);
+  return useQuery({
+    queryKey: ['title', t?.kind, t?.tmdb, t?.tvdb],
+    queryFn: () => apiGet<PanelResponse<DetailsData>>(`/api/title?${params.toString()}`, true),
+    enabled: t !== undefined,
+    refetchInterval: 15 * 60_000,
+  });
+}
+
+/**
+ * Asks for the first library page once, as soon as the app opens, so arr-mcp rebuilds its library
+ * index in the background instead of while someone waits on the Library page. Skipped there.
+ */
+export function usePrefetchLibrary(skip: boolean): void {
+  const client = useQueryClient();
+  const done = useRef(false);
+  useEffect(() => {
+    if (skip || done.current) return;
+    done.current = true;
+    void client.prefetchQuery({ queryKey: ['library', ''], queryFn: () => apiGet<PanelResponse<LibraryData>>('/api/library', true), staleTime: LIBRARY_TTL_MS });
+  }, [client, skip]);
 }

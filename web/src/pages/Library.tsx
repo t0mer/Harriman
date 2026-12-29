@@ -1,10 +1,10 @@
 import { ImageOff } from 'lucide-react';
 import { useEffect, useRef, type FormEvent } from 'react';
 import { LIBRARY_PAGE_SIZE, type LibraryItem } from '../../../src/shared/library.ts';
-import { useDetails, useLibrary, usePoster } from '../data/hooks.ts';
+import { useDetails, useLibrary, usePoster, useTitle } from '../data/hooks.ts';
 import { cn } from '../lib/cn.ts';
 import { formatBytes, formatClock } from '../lib/format.ts';
-import { apiQuery, filtersFrom, openTarget, withOffset, withOpen, type OpenTarget } from '../lib/libraryQuery.ts';
+import { apiQuery, filtersFrom, isLookup, openTarget, withOffset, withOpen, type OpenTarget } from '../lib/libraryQuery.ts';
 import { navigate } from '../router.ts';
 import { T } from '../ui/Text.tsx';
 
@@ -12,8 +12,16 @@ const field = 'rounded border border-[var(--border)] bg-transparent px-2 py-1.5 
 const KINDS = ['movie', 'series', 'artist', 'book'];
 const SORTS = ['title', 'year', 'rating', 'added'];
 const here = (p: URLSearchParams) => `/library${p.size ? `?${p}` : ''}`;
-const itemTarget = (i: LibraryItem): OpenTarget | undefined =>
-  i.acquisition?.id !== undefined ? { service: i.acquisition.service, id: String(i.acquisition.id) } : undefined;
+const idOf = (v: string | number | undefined): string | undefined => (v !== undefined && /^[1-9][0-9]{0,9}$/.test(String(v)) ? String(v) : undefined);
+
+/** Managed by an *arr: open it by service and id. Otherwise (a media-server-only title) by name and ids, when it has any. */
+const itemTarget = (i: LibraryItem): OpenTarget | undefined => {
+  if (i.acquisition?.id !== undefined) return { service: i.acquisition.service, id: String(i.acquisition.id) };
+  const tmdb = idOf(i.ids['tmdb']);
+  const tvdb = idOf(i.ids['tvdb']);
+  if ((i.kind !== 'movie' && i.kind !== 'series') || (!tmdb && !tvdb)) return undefined;
+  return { lookup: { kind: i.kind, title: i.title.slice(0, 200), ...(i.year !== undefined && i.year >= 1850 && i.year <= 2100 ? { year: i.year } : {}), ...(tmdb ? { tmdb } : {}), ...(tvdb ? { tvdb } : {}) } };
+};
 
 /** The poster arr-mcp's cards carried, or else one looked up by id; a plain tile when there is none. */
 function PosterTile({ item }: { item: LibraryItem }) {
@@ -85,6 +93,7 @@ export function LibraryPage() {
       {q.isPending ? (
         <div aria-busy="true" data-state="loading" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
           {Array.from({ length: 12 }, (_, i) => <div key={i} className="aspect-[2/3] animate-pulse rounded bg-[var(--border)]" />)}
+          <p className="col-span-full text-sm text-[var(--muted)]">Loading the library. After a quiet spell the first load can take around ten seconds while arr-mcp rebuilds its index.</p>
         </div>
       ) : !data ? (
         <p data-state="error" className="rounded border border-[var(--danger)] px-3 py-2 text-[var(--danger)]">{resp?.error?.message ?? 'Could not load the library. Try again shortly.'}</p>
@@ -136,9 +145,16 @@ function PageLink({ to, children }: { to: string | undefined; children: string }
   return <a href={to} onClick={(e) => { e.preventDefault(); navigate(to); }} className={cls}>{children}</a>;
 }
 
+const presenceLabel = (p: string): string =>
+  p === 'jellyfin_only' ? 'Media server only' : p === 'arr_only' ? 'Not on the media server' : p === 'both' ? 'Media server and *arr' : p;
+
 function DetailsDialog({ target, onClose }: { target: OpenTarget; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const q = useDetails(target.service, target.id);
+  const lookup = isLookup(target) ? target.lookup : undefined;
+  const managed = isLookup(target) ? undefined : target;
+  const byId = useDetails(managed?.service, managed?.id);
+  const byName = useTitle(lookup);
+  const q = lookup ? byName : byId;
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -167,6 +183,9 @@ function DetailsDialog({ target, onClose }: { target: OpenTarget; onClose: () =>
                   {d.hasFile !== undefined && <><dt className="text-[var(--muted)]">On disk</dt><dd>{d.hasFile ? 'Yes' : 'No'}</dd></>}
                   {d.quality && <><dt className="text-[var(--muted)]">Quality</dt><dd><T>{d.quality}</T></dd></>}
                   {d.sizeBytes !== undefined && <><dt className="text-[var(--muted)]">Size</dt><dd>{formatBytes(d.sizeBytes)}</dd></>}
+                  {d.presence && <><dt className="text-[var(--muted)]">In</dt><dd><T>{presenceLabel(d.presence)}</T></dd></>}
+                  {d.playback && <><dt className="text-[var(--muted)]">Watched by</dt><dd><T>{d.playback.user}</T>: {d.playback.watched ? 'yes' : 'no'}{d.playback.playCount ? ` (${d.playback.playCount}×)` : ''}</dd></>}
+                  {d.genres && d.genres.length > 0 && <><dt className="text-[var(--muted)]">Genres</dt><dd><T>{d.genres.join(', ')}</T></dd></>}
                   {d.ratings && Object.entries(d.ratings).map(([k, v]) => <><dt key={`k${k}`} className="text-[var(--muted)]">{k}</dt><dd key={`v${k}`}>{v}</dd></>)}
                 </dl>
               </div>

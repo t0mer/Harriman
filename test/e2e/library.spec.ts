@@ -153,3 +153,38 @@ test('a title that came without a poster gets one looked up by id, and keeps a p
   await expect(page.getByTestId('tile')).toHaveCount(20);
   expect(lookups.length - before).toBeLessThanOrEqual(5);
 });
+
+test('a title only the media server holds opens its details by name and ids', async ({ page }) => {
+  await stubImages(page);
+  await page.route('**/api/library**', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { data: { items: Record<string, unknown>[] } };
+    for (const i of body.data.items) { delete i['acquisition']; delete i['poster']; i['presence'] = 'jellyfin_only'; }
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.route('**/api/poster**', (route) => route.fulfill({ json: { data: {}, fetchedAt: new Date().toISOString(), stale: false, degraded: [] } }));
+  const asked: URL[] = [];
+  await page.route('**/api/title**', (route) => {
+    asked.push(new URL(route.request().url()));
+    return route.fulfill({ json: { data: { kind: 'movie', title: 'Looked Up Title', year: 2001, genres: ['Drama'], ids: {}, presence: 'jellyfin_only', playback: { user: 'alice', watched: true, playCount: 2 } }, fetchedAt: new Date().toISOString(), stale: false, degraded: [] } });
+  });
+  await signIn(page, '/library?sort=title');
+  const tiles = page.getByTestId('tile');
+  await expect(tiles).toHaveCount(20);
+  // Every tile with ids is a link now, not only the ones an *arr manages.
+  await expect(tiles.locator('a')).toHaveCount(20);
+  await tiles.nth(3).locator('a').click();
+  await expect(page).toHaveURL(/open=lookup/);
+  const dialog = page.getByRole('dialog', { name: 'Details' });
+  await expect(dialog).toContainText('Looked Up Title');
+  await expect(dialog).toContainText('Media server only');
+  await expect(dialog).toContainText('alice');
+  await expect(dialog).toContainText('Drama');
+  expect(asked).toHaveLength(1);
+  expect(asked[0]?.searchParams.get('tmdb')).toBeTruthy();
+  // The link can be shared: reloading the URL opens the same dialog.
+  await page.reload();
+  await expect(page.getByRole('dialog', { name: 'Details' })).toContainText('Looked Up Title');
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/open=/);
+});
