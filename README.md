@@ -26,7 +26,7 @@ All screenshots use invented fixture data and generated placeholder posters.
 
 ## Features
 
-- **Overview, Library, Calendar, Gaps and System pages.** A status strip comes first: one line that says all is well, or names what is wrong, with each failing service's detail and remedy.
+- **Overview, Library, Calendar, Gaps and System pages.** A status strip says all is well, or names what is wrong, with each failing service's detail and remedy. On the Overview it sits at the bottom, under the charts. The charts are plain SVG built from the current snapshot only, because Harriman keeps no history, so there are no trends over time.
 - **Panels fail on their own.** Each panel loads, errors and refreshes separately and shows one of five states: loading, data, empty, degraded and error with older data ("as of 12:04"). An empty list from a service that did not answer is reported as an outage, not as "nothing here".
 - **Only what exists.** Panels are shown only when the stack has a service that can feed them: no "Now playing" without a media server, no "Requests" without Seerr.
 - **Library with posters.** 20 titles per page, filters and paging in the URL, and a details panel that is a shareable link. Posters load straight from TMDB and TheTVDB, and only from those two hosts.
@@ -133,7 +133,7 @@ Sign in, then:
 
 | Page | Shows |
 |---|---|
-| **Overview** (`/`) | Status strip, now playing, downloads, what is coming up, recent activity and requests. |
+| **Overview** (`/`) | Now playing, downloads, what is coming up, recent activity and requests, then three charts (disk space per mount, the download queue by state with overall progress, and releases per day for the next two weeks), and last the status strip with any health warnings. |
 | **Library** (`/library`) | Poster grid, 20 per page. Filters: kind, monitored, has file, watched, genre, year, minimum rating and sort. Filters, page and the open title are all in the URL, so any view is a shareable link. There is no title search, because arr-mcp has no title filter. |
 | **Calendar** (`/calendar`) | An agenda grouped by day. A date without a time stays on that calendar day. |
 | **Gaps** (`/gaps`) | Missing titles, titles below their quality cutoff, and missing subtitles. |
