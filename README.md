@@ -1,6 +1,6 @@
 # Harriman
 
-A read-only dashboard for a self-hosted media stack, built on top of [arr-mcp](https://github.com/t0mer/arr-mcp). One web page shows the library, downloads, calendar, playback, requests, gaps and service health. Harriman talks to arr-mcp only, over MCP, and never to Radarr, Plex or any other service directly. There is no LLM in it. It ships as a Docker image and as a Cloudflare Worker from one codebase, and it is always behind a username and password. Named after Walter Harriman, the Stargate Command technician who watches the console and announces what comes through the gate.
+A read-only dashboard for a self-hosted media stack, built on top of [arr-mcp](https://github.com/bardesss/arr-mcp). One web page shows the library, downloads, calendar, playback, requests, gaps and service health. Harriman talks to arr-mcp only, over MCP, and never to Radarr, Plex or any other service directly. There is no LLM in it. It ships as a Docker image and as a Cloudflare Worker from one codebase, and it is always behind a username and password. Named after Walter Harriman, the Stargate Command technician who watches the console and announces what comes through the gate.
 
 | Overview (dark) | Library (light) |
 |---|---|
@@ -55,7 +55,7 @@ The backend exists for three reasons: it keeps the arr-mcp token out of the brow
 
 ## Requirements
 
-- A running [arr-mcp](https://github.com/t0mer/arr-mcp) and a **read-tier** token for it, created on arr-mcp's Access page. If arr-mcp sets `auth.allowed_hosts`, the host in `ARR_MCP_URL` must be listed there.
+- A running [arr-mcp](https://github.com/bardesss/arr-mcp) and a **read-tier** token for it, created on arr-mcp's Access page. If arr-mcp sets `auth.allowed_hosts`, the host in `ARR_MCP_URL` must be listed there.
 - Docker, or a Cloudflare account for the Worker build.
 - Tested against arr-mcp 2.12.0.
 
