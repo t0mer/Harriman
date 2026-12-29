@@ -53,6 +53,8 @@ function checkResponse(res: Response): void {
   }
 }
 
+const NETWORK_ERROR = /fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET|network connection lost|network connection failed|connection refused|disconnected/i;
+
 function toCallError(err: unknown): McpCallError {
   if (err instanceof McpCallError) return err;
   // The SDK may wrap what our fetch threw.
@@ -63,8 +65,9 @@ function toCallError(err: unknown): McpCallError {
   if (name === 'TimeoutError' || name === 'AbortError' || /timed out|timeout/i.test(message)) {
     return new McpCallError('timeout', MESSAGES.timeout);
   }
-  if (err instanceof TypeError || /fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET/i.test(message) ||
-      /fetch failed|ECONNREFUSED|ENOTFOUND/i.test(String((cause as { message?: string } | undefined)?.message ?? ''))) {
+  // Network failures read differently on each runtime (undici, workerd), and the SDK may wrap them.
+  const cause2 = String((cause as { message?: string } | undefined)?.message ?? '');
+  if (err instanceof TypeError || NETWORK_ERROR.test(message) || NETWORK_ERROR.test(cause2)) {
     return new McpCallError('arr_mcp_unreachable', MESSAGES.unreachable);
   }
   return new McpCallError('bad_response', MESSAGES.bad);
@@ -147,4 +150,19 @@ export function createGateway(opts: GatewayOptions): Gateway {
     },
     close: reset,
   };
+}
+
+/** Builds the gateway from validated configuration. Shared by both platforms. */
+export function gatewayFromConfig(
+  config: { ARR_MCP_URL: string; ARR_MCP_TOKEN: string; ARR_MCP_TIMEOUT_MS: number; ARR_MCP_ACCESS_CLIENT_ID?: string | undefined; ARR_MCP_ACCESS_CLIENT_SECRET?: string | undefined },
+  version: string,
+): Gateway {
+  return createGateway({
+    url: config.ARR_MCP_URL,
+    token: config.ARR_MCP_TOKEN,
+    accessId: config.ARR_MCP_ACCESS_CLIENT_ID,
+    accessSecret: config.ARR_MCP_ACCESS_CLIENT_SECRET,
+    timeoutMs: config.ARR_MCP_TIMEOUT_MS,
+    version,
+  });
 }

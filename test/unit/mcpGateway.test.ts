@@ -86,6 +86,26 @@ describe('gateway: error mapping', () => {
   });
 });
 
+describe('gateway: runtime-specific network errors', () => {
+  it.each([
+    'Network connection lost.', // workerd
+    'fetch failed', // Node/undici
+    'connect ECONNREFUSED 127.0.0.1:6060',
+    'getaddrinfo ENOTFOUND arr-mcp',
+    'Connection refused (os error 111)',
+    'The connection was closed unexpectedly: disconnected',
+  ])('%s -> arr_mcp_unreachable', async (message) => {
+    const g = createGateway({ url: 'http://127.0.0.1:1/mcp', token: 't', timeoutMs: 1000, version: 'test', fetch: () => Promise.reject(new Error(message)) });
+    expect((await kindOf(g.call('get_stack_health', {})))?.kind).toBe('arr_mcp_unreachable');
+  });
+  it('an unrecognised error is bad_response, and its text is not shown', async () => {
+    const g = createGateway({ url: 'http://127.0.0.1:1/mcp', token: 't', timeoutMs: 1000, version: 'test', fetch: () => Promise.reject(new Error('weird internal thing with Bearer abc')) });
+    const e = await kindOf(g.call('get_stack_health', {}));
+    expect(e?.kind).toBe('bad_response');
+    expect(e?.message).not.toMatch(/weird|abc/);
+  });
+});
+
 describe('gateway: credentials', () => {
   it('sends the bearer token and, when configured, the Access service token, never in the URL', async () => {
     const { url, seen } = await serve((_q, r) => void r.writeHead(401).end());
