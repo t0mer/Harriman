@@ -7,8 +7,10 @@ import type { Config } from './config.ts';
 import { throttleKey } from './auth/throttle.ts';
 import { addHealthz } from './health.ts';
 import type { Gateway } from './mcp/gateway.ts';
-import { PANELS, configuredServices, isPanelId, servePanel, visiblePanels, type Refresher } from './panels/index.ts';
+import { PANELS, configuredServices, isPanelId, serveKeyed, servePanel, toolFetcher, visiblePanels, type Refresher } from './panels/index.ts';
 import { healthPanel } from './panels/health.ts';
+import { DETAILS_TTL_MS, mapDetails, parseDetailsTarget } from './panels/details.ts';
+import { LIBRARY_TTL_MS, libraryKey, mapLibrary, parseLibraryQuery } from './panels/library.ts';
 import type { Meta } from '../shared/types.ts';
 import { SECURITY_HEADERS } from './security.ts';
 import type { LoginThrottle, SessionStore } from './store/types.ts';
@@ -164,6 +166,22 @@ export function createApp(deps: Deps): Hono {
     const id = c.req.param('id');
     if (!isPanelId(id)) return c.json({ error: 'not_found' }, 404);
     const r = await servePanel(PANELS[id], deps.refresher, deps.gateway, log, now);
+    return c.json(r.body, r.status);
+  });
+
+  app.get('/api/library', async (c) => {
+    const q = parseLibraryQuery(new URL(c.req.url).searchParams);
+    if (!q.ok) return c.json({ error: 'bad_request', message: q.error }, 400);
+    const f = toolFetcher(deps.gateway, 'get_library', { ...q.args }, mapLibrary, log, 'library');
+    const r = await serveKeyed(deps.refresher, libraryKey(q.args), LIBRARY_TTL_MS, f);
+    return c.json(r.body, r.status);
+  });
+
+  app.get('/api/details/:service/:id', async (c) => {
+    const t = parseDetailsTarget(c.req.param('service'), c.req.param('id'));
+    if (!t.ok) return c.json({ error: 'bad_request', message: t.error }, 400);
+    const f = toolFetcher(deps.gateway, 'get_media_details', { ...t.args }, (d, cards) => mapDetails(d, cards), log, 'details');
+    const r = await serveKeyed(deps.refresher, t.key, DETAILS_TTL_MS, f);
     return c.json(r.body, r.status);
   });
 

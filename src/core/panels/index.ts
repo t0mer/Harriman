@@ -1,5 +1,6 @@
 import { MESSAGES, McpCallError } from '../mcp/errors.ts';
 import type { Gateway } from '../mcp/gateway.ts';
+import type { AllowedTool } from '../mcp/tools.ts';
 import type { HealthData, PanelId, PanelResponse } from '../../shared/types.ts';
 import { healthPanel } from './health.ts';
 import { calendarPanel, historyPanel, indexersPanel, missingPanel, nextUpPanel, playingPanel, queuePanel, requestsPanel, subtitlesPanel, upgradablePanel } from './lists.ts';
@@ -37,9 +38,9 @@ export function panelFetcher<T>(def: PanelDef<T>, gateway: Gateway, log: PanelLo
   };
 }
 
-/** One panel through the cache. 502 only when there is no snapshot and an error. */
-export async function servePanel<T>(def: PanelDef<T>, refresher: Refresher, gateway: Gateway, log: PanelLog, now: () => number): Promise<{ status: 200 | 502; body: PanelResponse<T> }> {
-  const e = await refresher.get(def.id, def.ttlMs, panelFetcher(def, gateway, log, now));
+/** Any keyed fetch through the cache. 502 only when there is no snapshot and an error. */
+export async function serveKeyed<T>(refresher: Refresher, key: string, ttlMs: number, fetcher: Fetcher): Promise<{ status: 200 | 502; body: PanelResponse<T> }> {
+  const e = await refresher.get(key, ttlMs, fetcher);
   const body: PanelResponse<T> = {
     data: e.data as T | null,
     fetchedAt: e.fetchedAt === null ? null : new Date(e.fetchedAt).toISOString(),
@@ -48,6 +49,24 @@ export async function servePanel<T>(def: PanelDef<T>, refresher: Refresher, gate
     ...(e.error ? { error: e.error } : {}),
   };
   return { status: e.data === null ? 502 : 200, body };
+}
+
+export const servePanel = <T>(def: PanelDef<T>, refresher: Refresher, gateway: Gateway, log: PanelLog, now: () => number) =>
+  serveKeyed<T>(refresher, def.id, def.ttlMs, panelFetcher(def, gateway, log, now));
+
+/** A fetcher that calls one tool and maps its result (and poster cards) with `map`. */
+export function toolFetcher<T>(gateway: Gateway, tool: AllowedTool, args: Record<string, unknown>, map: (data: unknown, cards: unknown, onDrop: (r: string) => void) => { data: T; degraded: string[] }, log: PanelLog, name: string): Fetcher {
+  return async () => {
+    const res = await gateway.call(tool, args);
+    let dropped = 0;
+    try {
+      const mapped = map(res.data, res.cards, () => void dropped++);
+      log({ level: dropped ? 'warn' : 'info', event: 'panel_loaded', panel: name, tool, degraded: mapped.degraded.length, droppedRows: dropped });
+      return mapped;
+    } catch {
+      throw new McpCallError('bad_response', MESSAGES.bad);
+    }
+  };
 }
 
 /** Panels that can be shown, given the configured service ids. */

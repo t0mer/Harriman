@@ -90,3 +90,27 @@ describe('GET /api/meta', () => {
     expect(body.panels).toContain('health');
   });
 });
+
+describe('library and details routes', () => {
+  it('require a session and never reach arr-mcp without one', async () => {
+    let calls = 0;
+    const { app } = makeApp({ gateway: gateway(async () => { calls++; return { data: {} }; }) });
+    for (const p of ['/api/library', '/api/details/radarr/1']) expect((await app.request(`${ORIGIN}${p}`)).status).toBe(401);
+    expect(calls).toBe(0);
+  });
+  it('answer 400 for bad input without calling arr-mcp', async () => {
+    let calls = 0;
+    const get = await signedIn({ gateway: gateway(async () => { calls++; return { data: {} }; }) });
+    for (const p of ['/api/library?kind=x', '/api/library?title=a', '/api/details/Radarr/1', '/api/details/radarr/%2E%2E']) {
+      expect((await get(p)).status, p).toBe(400);
+    }
+    expect(calls).toBe(0);
+  });
+  it('the same library query is fetched once, then served from the cache', async () => {
+    let calls = 0;
+    const get = await signedIn({ gateway: gateway(async () => { calls++; return { data: { items: [], total: 0, returned: 0, offset: 0, degraded: [] } }; }) });
+    for (let i = 0; i < 3; i++) expect((await get('/api/library?genre=Drama&kind=movie')).status).toBe(200);
+    expect((await get('/api/library?kind=movie&genre=Drama&offset=0')).status).toBe(200);
+    expect(calls).toBe(1);
+  });
+});
