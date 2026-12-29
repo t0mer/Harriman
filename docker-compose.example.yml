@@ -1,0 +1,12 @@
+services:
+  harriman:
+    image: techblog/harriman:latest
+    container_name: harriman
+    ports:
+      - "8080:8080"
+    environment:
+      ARR_MCP_URL: http://arr-mcp:6060/mcp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
