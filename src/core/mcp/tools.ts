@@ -14,6 +14,8 @@ export const ALLOWED_TOOLS = [
   'get_indexers',
   'get_subtitles',
   'get_media_details',
+  // A read-only lookup. Used only to find a poster for titles the media server holds and no *arr does.
+  'search_media',
 ] as const;
 
 export type AllowedTool = (typeof ALLOWED_TOOLS)[number];
