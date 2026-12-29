@@ -32,4 +32,36 @@ describe('library URL state', () => {
   it('an id may itself contain a colon', () => {
     expect(openTarget(new URLSearchParams({ open: 'plex:abc:123' }))).toEqual({ service: 'plex', id: 'abc:123' });
   });
+
+  describe('a title found by name (one only the media server holds)', () => {
+    const lookup = { lookup: { kind: 'movie' as const, title: 'Alien: 1979 & more', year: 1979, tmdb: '348' } };
+    it('round-trips through the URL and keeps the page and filters', () => {
+      const open = withOpen(new URLSearchParams('kind=movie&offset=20'), lookup);
+      expect(open.get('open')).toBe('lookup');
+      expect(open.get('kind')).toBe('movie');
+      expect(openTarget(new URLSearchParams(open.toString()))).toEqual(lookup);
+      expect(withOpen(open, undefined).toString()).toBe('kind=movie&offset=20');
+    });
+    it('is removed when the page changes, and never reaches the API query', () => {
+      const open = withOpen(new URLSearchParams('offset=20'), lookup);
+      expect(withOffset(open, 40).toString()).toBe('offset=40');
+      expect(apiQuery(open).toString()).toBe('offset=20');
+    });
+    it('replaces a previously open title of either kind', () => {
+      const a = withOpen(withOpen(new URLSearchParams(), { service: 'radarr', id: '3' }), lookup);
+      expect(a.get('open')).toBe('lookup');
+      const b = withOpen(a, { service: 'radarr', id: '4' });
+      expect(b.toString()).toBe('open=radarr%3A4');
+    });
+    it.each([
+      'open=lookup',
+      'open=lookup&o_kind=artist&o_title=x&o_tmdb=1',
+      'open=lookup&o_kind=movie&o_tmdb=1',
+      'open=lookup&o_kind=movie&o_title=x',
+      'open=lookup&o_kind=movie&o_title=x&o_tmdb=0',
+      'open=lookup&o_kind=movie&o_title=x&o_tmdb=1&o_year=abc',
+    ])('ignores a malformed lookup: %s', (qs) => {
+      expect(openTarget(new URLSearchParams(qs))).toBeUndefined();
+    });
+  });
 });

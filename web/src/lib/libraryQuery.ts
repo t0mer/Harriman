@@ -22,27 +22,67 @@ export function apiQuery(p: URLSearchParams): URLSearchParams {
   return q;
 }
 
+const LOOKUP_KEYS = ['o_kind', 'o_title', 'o_year', 'o_tmdb', 'o_tvdb'] as const;
+
+function clearOpen(q: URLSearchParams): void {
+  q.delete('open');
+  for (const k of LOOKUP_KEYS) q.delete(k);
+}
+
 export function withOffset(p: URLSearchParams, offset: number): URLSearchParams {
   const q = new URLSearchParams(p);
-  q.delete('open');
+  clearOpen(q);
   if (offset > 0) q.set('offset', String(offset));
   else q.delete('offset');
   return q;
 }
 
-export type OpenTarget = { service: string; id: string };
+/** A title an *arr manages, by service (an instance id such as `radarr/hd`) and id... */
+export type ServiceTarget = { service: string; id: string };
+/** ...or a title found by name and ids, which is how one only the media server holds is opened. */
+export type LookupTarget = { lookup: { kind: 'movie' | 'series'; title: string; year?: number; tmdb?: string; tvdb?: string } };
+export type OpenTarget = ServiceTarget | LookupTarget;
+
+export const isLookup = (t: OpenTarget): t is LookupTarget => 'lookup' in t;
 
 export function withOpen(p: URLSearchParams, t: OpenTarget | undefined): URLSearchParams {
   const q = new URLSearchParams(p);
-  if (t) q.set('open', `${t.service}:${t.id}`);
-  else q.delete('open');
+  clearOpen(q);
+  if (!t) return q;
+  if (isLookup(t)) {
+    q.set('open', 'lookup');
+    q.set('o_kind', t.lookup.kind);
+    q.set('o_title', t.lookup.title);
+    if (t.lookup.year !== undefined) q.set('o_year', String(t.lookup.year));
+    if (t.lookup.tmdb) q.set('o_tmdb', t.lookup.tmdb);
+    if (t.lookup.tvdb) q.set('o_tvdb', t.lookup.tvdb);
+  } else {
+    q.set('open', `${t.service}:${t.id}`);
+  }
   return q;
 }
 
-/** `service:id`, where the service is an instance id such as `radarr/hd`. Anything else is ignored. */
+const ID = /^[1-9][0-9]{0,9}$/;
+
+function lookupTarget(p: URLSearchParams): LookupTarget | undefined {
+  const kind = p.get('o_kind');
+  const title = p.get('o_title');
+  const year = p.get('o_year');
+  const tmdb = p.get('o_tmdb') ?? undefined;
+  const tvdb = p.get('o_tvdb') ?? undefined;
+  if (kind !== 'movie' && kind !== 'series') return undefined;
+  if (!title || title.length > 200) return undefined;
+  if (year !== null && !/^[0-9]{4}$/.test(year)) return undefined;
+  if ((tmdb !== undefined && !ID.test(tmdb)) || (tvdb !== undefined && !ID.test(tvdb))) return undefined;
+  if (tmdb === undefined && tvdb === undefined) return undefined;
+  return { lookup: { kind, title, ...(year ? { year: Number(year) } : {}), ...(tmdb ? { tmdb } : {}), ...(tvdb ? { tvdb } : {}) } };
+}
+
+/** `service:id`, or `lookup` with its `o_*` parameters. Anything else is ignored. */
 export function openTarget(p: URLSearchParams): OpenTarget | undefined {
   const v = p.get('open');
   if (!v) return undefined;
+  if (v === 'lookup') return lookupTarget(p);
   const i = v.indexOf(':');
   if (i < 1) return undefined;
   const service = v.slice(0, i);
