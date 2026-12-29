@@ -5,7 +5,8 @@ RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
 COPY web ./web
-RUN npm run build:node && npm run build:web
+# _headers is for Workers Static Assets only; do not serve it from Node.
+RUN npm run build:node && npm run build:web && rm dist/web/_headers
 
 # Distroless Node runtime: non-root, no shell. Pinned by digest.
 FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe
