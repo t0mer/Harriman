@@ -28,5 +28,6 @@ export const MESSAGES = {
   unreachable: 'arr-mcp is not reachable. Check ARR_MCP_URL and that arr-mcp is running.',
   timeout: 'arr-mcp did not answer in time. Check that it is running, or raise ARR_MCP_TIMEOUT_MS.',
   redirect: 'arr-mcp answered with a redirect. Redirects are never followed; check ARR_MCP_URL.',
+  tool: 'arr-mcp reported an error for this request. Check the arr-mcp logs.',
   bad: 'arr-mcp sent a response Harriman could not understand.',
 } as const;

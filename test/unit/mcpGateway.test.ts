@@ -127,3 +127,23 @@ describe('gateway: credentials', () => {
     expect(JSON.stringify([e?.message, e?.kind])).not.toMatch(/tok-secret-value|access-secret/);
   });
 });
+
+describe('gateway: HTTP response mapping', () => {
+  it('an HTML error page on a 404 (tunnel path not exposed) is not labelled as Cloudflare Access', async () => {
+    const s = await serve((_q, res) => void res.writeHead(404, { 'content-type': 'text/html' }).end('<html>nope</html>'));
+    const e = await kindOf(gw(s.url).call('get_stack_health', {}));
+    expect(e?.kind).not.toBe('arr_mcp_forbidden');
+  });
+  it('an HTML page on a 200 is the Access login page', async () => {
+    const s = await serve((_q, res) => void res.writeHead(200, { 'content-type': 'text/html' }).end('<html>login</html>'));
+    expect((await kindOf(gw(s.url).call('get_stack_health', {})))?.kind).toBe('arr_mcp_forbidden');
+  });
+  it('a host that merely ends in cloudflareaccess.com is not Access', async () => {
+    const s = await serve((_q, res) => void res.writeHead(302, { location: 'https://evilcloudflareaccess.com/x' }).end());
+    expect((await kindOf(gw(s.url).call('get_stack_health', {})))?.kind).toBe('bad_response');
+  });
+  it('a real *.cloudflareaccess.com redirect is Access', async () => {
+    const s = await serve((_q, res) => void res.writeHead(302, { location: 'https://team.cloudflareaccess.com/login' }).end());
+    expect((await kindOf(gw(s.url).call('get_stack_health', {})))?.kind).toBe('arr_mcp_forbidden');
+  });
+});

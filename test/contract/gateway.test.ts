@@ -112,3 +112,13 @@ describe('contract: allowed_hosts', () => {
     }
   });
 });
+
+describe('tool errors never forward upstream text', () => {
+  it('shows a fixed message, not arr-mcp\'s wording', async () => {
+    const gw = createGateway({ url: stack.url, token: stack.token, timeoutMs: 5000, version: 'test' });
+    const e = await gw.call('get_queue', { definitely_not_an_argument: 1 }).then(() => undefined, (x: unknown) => x as McpCallError);
+    expect(e?.kind).toBe('tool_error');
+    expect(e?.message).not.toMatch(/definitely_not_an_argument|unknown|unrecognized/i);
+    await gw.close();
+  });
+});

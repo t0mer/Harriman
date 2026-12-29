@@ -1,7 +1,7 @@
 import { Client, StreamableHTTPClientTransport, type FetchLike } from '@modelcontextprotocol/client';
 import { MESSAGES, McpCallError } from './errors.ts';
 import { assertAllowedTool, type AllowedTool } from './tools.ts';
-import { deepUnfence, unfence } from './unfence.ts';
+import { deepUnfence } from './unfence.ts';
 
 export type GatewayOptions = {
   /** Full arr-mcp URL including /mcp. */
@@ -35,21 +35,25 @@ const CARDS_KEY = 'arr-mcp/cards';
 /** Maps an HTTP response from arr-mcp to an error, before the SDK sees it. */
 function checkResponse(res: Response): void {
   const { status } = res;
+  const fail = (e: McpCallError): never => {
+    void res.body?.cancel().catch(() => {}); // free the connection; the body is never read
+    throw e;
+  };
   if (status >= 300 && status < 400) {
-    const location = res.headers.get('location') ?? '';
     let host = '';
     try {
-      host = new URL(location, 'http://placeholder.invalid').hostname;
+      host = new URL(res.headers.get('location') ?? '', 'http://placeholder.invalid').hostname;
     } catch { /* unparsable Location: treated as an ordinary redirect */ }
-    throw new McpCallError(host.endsWith('cloudflareaccess.com') ? 'arr_mcp_forbidden' : 'bad_response',
-      host.endsWith('cloudflareaccess.com') ? MESSAGES.access : MESSAGES.redirect);
+    const access = host === 'cloudflareaccess.com' || host.endsWith('.cloudflareaccess.com');
+    return fail(new McpCallError(access ? 'arr_mcp_forbidden' : 'bad_response', access ? MESSAGES.access : MESSAGES.redirect));
   }
-  if (status === 401) throw new McpCallError('arr_mcp_auth', MESSAGES.auth);
-  if (status === 403) throw new McpCallError('arr_mcp_forbidden', MESSAGES.forbidden);
-  if (status === 502 || status === 503 || status === 504) throw new McpCallError('arr_mcp_unreachable', MESSAGES.unreachable);
-  // arr-mcp never answers with HTML; an HTML page here is an Access (or proxy) login page.
-  if ((res.headers.get('content-type') ?? '').toLowerCase().includes('text/html')) {
-    throw new McpCallError('arr_mcp_forbidden', MESSAGES.access);
+  if (status === 401) return fail(new McpCallError('arr_mcp_auth', MESSAGES.auth));
+  if (status === 403) return fail(new McpCallError('arr_mcp_forbidden', MESSAGES.forbidden));
+  if (status === 502 || status === 503 || status === 504) return fail(new McpCallError('arr_mcp_unreachable', MESSAGES.unreachable));
+  // arr-mcp never answers a successful call with HTML; that is an Access login page. Other HTML
+  // (a tunnel or proxy error page on 4xx/5xx) is not Access, so it is not labelled as such.
+  if (status < 400 && (res.headers.get('content-type') ?? '').toLowerCase().includes('text/html')) {
+    return fail(new McpCallError('arr_mcp_forbidden', MESSAGES.access));
   }
 }
 
@@ -62,12 +66,12 @@ function toCallError(err: unknown): McpCallError {
   if (cause instanceof McpCallError) return cause;
   const name = (err as { name?: string } | null)?.name ?? '';
   const message = String((err as { message?: string } | null)?.message ?? '');
-  if (name === 'TimeoutError' || name === 'AbortError' || /timed out|timeout/i.test(message)) {
+  if (name === 'TimeoutError' || name === 'AbortError' || /timed out|aborted due to timeout|operation was aborted/i.test(message)) {
     return new McpCallError('timeout', MESSAGES.timeout);
   }
   // Network failures read differently on each runtime (undici, workerd), and the SDK may wrap them.
   const cause2 = String((cause as { message?: string } | undefined)?.message ?? '');
-  if (err instanceof TypeError || NETWORK_ERROR.test(message) || NETWORK_ERROR.test(cause2)) {
+  if (NETWORK_ERROR.test(message) || NETWORK_ERROR.test(cause2)) {
     return new McpCallError('arr_mcp_unreachable', MESSAGES.unreachable);
   }
   return new McpCallError('bad_response', MESSAGES.bad);
@@ -109,7 +113,13 @@ export function createGateway(opts: GatewayOptions): Gateway {
       return client;
     })());
 
-  const reset = async () => {
+  // Only the connection that failed is torn down; a newer one that another call built meanwhile
+  // is left alone (otherwise one failure cascades into closing healthy clients).
+  const reset = async (failed?: Promise<Client>) => {
+    if (failed !== undefined && connecting !== failed) {
+      try { await (await failed).close(); } catch { /* already broken */ }
+      return;
+    }
     const c = connecting;
     connecting = undefined;
     try {
@@ -120,12 +130,13 @@ export function createGateway(opts: GatewayOptions): Gateway {
   return {
     async call(tool, args) {
       assertAllowedTool(tool);
+      const attempt = connect();
       try {
-        const client = await connect();
+        const client = await attempt;
         const res = await client.callTool({ name: tool, arguments: args }, { timeout: opts.timeoutMs });
         if (res.isError) {
-          const first = Array.isArray(res.content) ? (res.content.find((c) => c.type === 'text') as { text?: string } | undefined) : undefined;
-          throw new McpCallError('tool_error', unfence(first?.text ?? 'arr-mcp reported an error').slice(0, 300));
+          // Upstream error text can carry hosts and URLs; it is deliberately not forwarded.
+          throw new McpCallError('tool_error', MESSAGES.tool);
         }
         const data = res.structuredContent;
         if (data === null || typeof data !== 'object') throw new McpCallError('bad_response', MESSAGES.bad);
@@ -134,21 +145,22 @@ export function createGateway(opts: GatewayOptions): Gateway {
       } catch (err) {
         const mapped = toCallError(err);
         // A broken connection is rebuilt on the next call; a tool error leaves it intact.
-        if (mapped.kind !== 'tool_error') await reset();
+        if (mapped.kind !== 'tool_error') await reset(attempt);
         throw mapped;
       }
     },
     async listTools() {
+      const attempt = connect();
       try {
-        const client = await connect();
+        const client = await attempt;
         return (await client.listTools()).tools.map((t) => t.name);
       } catch (err) {
         const mapped = toCallError(err);
-        await reset();
+        await reset(attempt);
         throw mapped;
       }
     },
-    close: reset,
+    close: () => reset(),
   };
 }
 
