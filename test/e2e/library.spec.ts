@@ -257,3 +257,30 @@ test('the details card links to IMDb when the title has an IMDb id, and only the
   await tiles.nth(2).getByRole('button').click(); // no id, no link
   await expect(page.getByRole('dialog', { name: 'Details' }).getByRole('link', { name: /IMDb/ })).toHaveCount(0);
 });
+
+test('remembers the last filters when you come back to the library, and Clear forgets them', async ({ page }) => {
+  await stubImages(page);
+  await signIn(page, '/library');
+  await expect(page.getByTestId('tile')).toHaveCount(20);
+  await page.getByLabel('Kind').selectOption('movie');
+  await page.getByLabel('Sort').selectOption('title');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page).toHaveURL(/kind=movie/);
+
+  await page.getByRole('link', { name: 'Overview' }).click();
+  await expect(page).toHaveURL('/');
+  await page.getByRole('link', { name: 'Library', exact: true }).click();
+  await expect(page).toHaveURL(/kind=movie&sort=title|sort=title&kind=movie/); // put back, so the view is a shareable link again
+  await expect(page.getByLabel('Kind')).toHaveValue('movie');
+  await expect(page.getByTestId('tile')).toHaveCount(20);
+
+  await page.reload(); // a reload of the filtered URL keeps it
+  await expect(page.getByLabel('Kind')).toHaveValue('movie');
+
+  await page.getByRole('link', { name: 'Clear' }).click();
+  await expect(page).toHaveURL('/library');
+  await page.getByRole('link', { name: 'Overview' }).click();
+  await page.getByRole('link', { name: 'Library', exact: true }).click();
+  await expect(page).toHaveURL('/library');
+  await expect(page.getByLabel('Kind')).toHaveValue('');
+});

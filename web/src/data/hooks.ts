@@ -18,11 +18,12 @@ export const usePanel = <T,>(id: PanelId, enabled = true): UseQueryResult<PanelR
     enabled,
   });
 
-export const useLibrary = (query: string): UseQueryResult<PanelResponse<LibraryData>> =>
+export const useLibrary = (query: string, enabled = true): UseQueryResult<PanelResponse<LibraryData>> =>
   useQuery({
     queryKey: ['library', query],
     queryFn: () => apiGet<PanelResponse<LibraryData>>(`/api/library${query ? `?${query}` : ''}`, true),
     refetchInterval: LIBRARY_TTL_MS,
+    enabled,
     placeholderData: (prev) => prev, // keep the old page visible while the next one loads
   });
 

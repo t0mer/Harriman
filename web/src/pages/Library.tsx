@@ -7,7 +7,7 @@ import { useDetails, useLibrary, usePoster, useTitle } from '../data/hooks.ts';
 import { cn } from '../lib/cn.ts';
 import { imdbUrl } from '../lib/links.ts';
 import { formatBytes, formatClock } from '../lib/format.ts';
-import { apiQuery, filtersFrom, isLookup, openTarget, withOffset, withOpen, type OpenTarget } from '../lib/libraryQuery.ts';
+import { apiQuery, clearSavedFilters, filtersFrom, isLookup, loadFilters, openTarget, saveFilters, withFilters, type Filters, withOffset, withOpen, type OpenTarget } from '../lib/libraryQuery.ts';
 import { navigate } from '../router.ts';
 import { T } from '../ui/Text.tsx';
 
@@ -38,10 +38,17 @@ function PosterTile({ item }: { item: LibraryItem }) {
 export function LibraryPage() {
   const params = new URLSearchParams(location.search);
   const query = apiQuery(params).toString();
-  const q = useLibrary(query);
   const filters = filtersFrom(params);
   const offset = Number(params.get('offset') ?? 0) || 0;
   const open = openTarget(params);
+  // Arriving with no filters in the URL puts back the last ones applied; Clear forgets them.
+  const saved = Object.keys(filters).length === 0 && !open && offset === 0 ? loadFilters() : {};
+  const restoring = Object.keys(saved).length > 0;
+  const savedKey = JSON.stringify(saved);
+  useEffect(() => {
+    if (restoring) navigate(here(withFilters(new URLSearchParams(location.search), JSON.parse(savedKey) as Filters)), true);
+  }, [restoring, savedKey]);
+  const q = useLibrary(query, !restoring);
   const [local, setLocal] = useState<LibraryItem | undefined>();
 
   function onFilter(e: FormEvent<HTMLFormElement>) {
@@ -52,6 +59,7 @@ export function LibraryPage() {
       const v = String(data.get(k) ?? '').trim();
       if (v) next.set(k, v);
     }
+    saveFilters(filtersFrom(next));
     if (params.get('kiosk')) next.set('kiosk', params.get('kiosk') as string);
     navigate(here(next)); // a new filter starts again from the first page
   }
@@ -90,7 +98,7 @@ export function LibraryPage() {
         </label>
         <button type="submit" className="rounded bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">Apply</button>
         {Object.keys(filters).length > 0 && (
-          <a href="/library" onClick={(e) => { e.preventDefault(); navigate('/library'); }} className="px-1 py-1.5 text-sm underline">Clear</a>
+          <a href="/library" onClick={(e) => { e.preventDefault(); clearSavedFilters(); navigate('/library'); }} className="px-1 py-1.5 text-sm underline">Clear</a>
         )}
       </form>
 
