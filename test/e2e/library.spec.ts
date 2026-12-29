@@ -215,3 +215,19 @@ test('a title with no poster and no id still opens, from what the library knows 
   await expect(dialog).toBeHidden();
   expect(requests).toBe(0); // nothing to ask the server by, so it never asked
 });
+
+test('every clickable tile shows the pointer cursor, with or without a poster', async ({ page }) => {
+  await stubImages(page);
+  await page.route('**/api/library**', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { data: { items: Record<string, unknown>[] } };
+    body.data.items.forEach((i, n) => { if (n % 2) { delete i['acquisition']; delete i['poster']; i['ids'] = {}; } });
+    await route.fulfill({ response: res, json: body });
+  });
+  await signIn(page, '/library?sort=title');
+  const tiles = page.getByTestId('tile');
+  await expect(tiles).toHaveCount(20);
+  const cursors = await tiles.evaluateAll((els) => els.map((el) => getComputedStyle(el.querySelector('a, button') as Element).cursor));
+  expect(cursors).toHaveLength(20);
+  expect(new Set(cursors)).toEqual(new Set(['pointer']));
+});

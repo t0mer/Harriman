@@ -45,3 +45,10 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Tailwind resets buttons to the default cursor; everything clickable should show the hand. */
+button:not(:disabled),
+select:not(:disabled),
+summary {
+  cursor: pointer;
+}
