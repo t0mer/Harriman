@@ -131,8 +131,16 @@ export function createGateway(opts: GatewayOptions): Gateway {
     async call(tool, args) {
       assertAllowedTool(tool);
       const attempt = connect();
+      let client: Client;
       try {
-        const client = await attempt;
+        client = await attempt;
+      } catch (err) {
+        // The connection itself failed: drop it so the next call builds a new one.
+        const mapped = toCallError(err);
+        await reset(attempt);
+        throw mapped;
+      }
+      try {
         const res = await client.callTool({ name: tool, arguments: args }, { timeout: opts.timeoutMs });
         if (res.isError) {
           // Upstream error text can carry hosts and URLs; it is deliberately not forwarded.
@@ -143,10 +151,9 @@ export function createGateway(opts: GatewayOptions): Gateway {
         const cards = (res._meta as Record<string, unknown> | undefined)?.[CARDS_KEY];
         return { data: deepUnfence(data), ...(cards === undefined ? {} : { cards: deepUnfence(cards) }) };
       } catch (err) {
-        const mapped = toCallError(err);
-        // A broken connection is rebuilt on the next call; a tool error leaves it intact.
-        if (mapped.kind !== 'tool_error') await reset(attempt);
-        throw mapped;
+        // arr-mcp is stateless request/response, so a failed or timed-out call says nothing about
+        // the client; other calls share it and must not be torn down with it.
+        throw toCallError(err);
       }
     },
     async listTools() {
