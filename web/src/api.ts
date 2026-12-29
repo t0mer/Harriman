@@ -1,0 +1,36 @@
+export class LoginRequired extends Error {}
+
+export async function apiGet<T>(path: string): Promise<T> {
+  const res = await fetch(path, { headers: { accept: 'application/json' } });
+  if (res.status === 401) throw new LoginRequired();
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  return (await res.json()) as T;
+}
+
+export type LoginResult = { ok: true } | { ok: false; message: string };
+
+export async function login(username: string, password: string): Promise<LoginResult> {
+  let res: Response;
+  try {
+    res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+  } catch {
+    return { ok: false, message: 'Cannot reach the server. Check your connection.' };
+  }
+  if (res.status === 204) return { ok: true };
+  if (res.status === 401) return { ok: false, message: 'Wrong username or password.' };
+  if (res.status === 429) {
+    const secs = Number(res.headers.get('retry-after'));
+    const mins = Number.isFinite(secs) && secs > 0 ? Math.ceil(secs / 60) : undefined;
+    return { ok: false, message: `Too many attempts. Try again${mins ? ` in about ${mins} minute${mins === 1 ? '' : 's'}` : ' later'}.` };
+  }
+  if (res.status === 503) return { ok: false, message: 'The server is not configured. Check its logs.' };
+  return { ok: false, message: `Login failed (${res.status}).` };
+}
+
+export async function logout(): Promise<void> {
+  await fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+}
