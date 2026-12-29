@@ -4,6 +4,7 @@ import type { CalendarRow, HistoryRow, IndexerRow, ListData, PlaybackRow, QueueR
 import type { HealthData } from '../../../src/shared/types.ts';
 import { usePanel } from '../data/hooks.ts';
 import { calendarDay, formatBytes, formatClock, formatDuration, formatEta, formatPercent, localDayKey } from '../lib/format.ts';
+import { useToday } from '../lib/useToday.ts';
 import { cn } from '../lib/cn.ts';
 import { Panel } from './Panel.tsx';
 import { T } from './Text.tsx';
@@ -124,7 +125,7 @@ export function Downloads() {
 
 export function Upcoming() {
   const q = usePanel<ListData<CalendarRow>>('calendar');
-  const today = localDayKey(new Date().toISOString()) ?? '';
+  const today = useToday();
   return (
     <Panel title="Coming up" query={q} isEmpty={(d) => !d.items.some((i) => (localDayKey(i.date) ?? '') >= today)} emptyText="Nothing due in the next two weeks.">
       {(d) => (
@@ -269,7 +270,7 @@ export function Subtitles() {
 
 export function Agenda() {
   const q = usePanel<ListData<CalendarRow>>('calendar');
-  const today = localDayKey(new Date().toISOString()) ?? '';
+  const today = useToday();
   return (
     <Panel title="Agenda" query={q} isEmpty={noItems} emptyText="Nothing on the calendar.">
       {(d) => {
