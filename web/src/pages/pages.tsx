@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { CalendarChart, DiskChart, QueueChart } from '../ui/charts.tsx';
 import { useMeta } from '../data/hooks.ts';
 import type { PanelId } from '../../../src/shared/types.ts';
-import { Agenda, Disks, Downloads, Indexers, Missing, NextUp, NowPlaying, RecentActivity, Requests, Scans, Services, StatusStrip, Subtitles, Upcoming, Upgradable, Warnings } from '../ui/panels.tsx';
+import { Agenda, Downloads, Missing, NextUp, NowPlaying, RecentActivity, Requests, Services, StatusStrip, Subtitles, Upcoming, Upgradable } from '../ui/panels.tsx';
 
 /** Renders its children only when the stack has a service that can feed the panel. */
 function usePanels(): { show: (id: PanelId) => boolean; ready: boolean } {
@@ -62,19 +62,6 @@ export function GapsPage() {
 }
 
 export function SystemPage() {
-  const { show, ready } = usePanels();
-  return (
-    <>
-      <StatusStrip />
-      {!ready ? <Loading /> : (
-        <Grid>
-          <Services />
-          <Warnings />
-          <Disks />
-          <Scans />
-          {show('indexers') && <Indexers />}
-        </Grid>
-      )}
-    </>
-  );
+  const { ready } = usePanels();
+  return !ready ? <Loading /> : <Services />;
 }

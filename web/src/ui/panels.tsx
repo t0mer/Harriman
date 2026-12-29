@@ -1,6 +1,6 @@
 import { CheckCircle2, XCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { CalendarRow, HistoryRow, IndexerRow, ListData, PlaybackRow, QueueRow, RequestRow, SubtitleRow, WantedRow } from '../../../src/shared/rows.ts';
+import type { CalendarRow, HistoryRow, ListData, PlaybackRow, QueueRow, RequestRow, SubtitleRow, WantedRow } from '../../../src/shared/rows.ts';
 import type { HealthData } from '../../../src/shared/types.ts';
 import { usePanel } from '../data/hooks.ts';
 import { calendarDay, formatBytes, formatClock, formatDuration, formatEta, formatPercent, localDayKey } from '../lib/format.ts';
@@ -180,58 +180,6 @@ export function Services() {
             </tbody>
           </table>
         </div>
-      )}
-    </Panel>
-  );
-}
-
-export function Warnings() {
-  const q = usePanel<HealthData>('health');
-  return (
-    <Panel title="Health warnings" query={q} isEmpty={(d) => d.failures.length === 0} emptyText="No warnings.">
-      {(d) => <Rows>{d.failures.map((f, i) => <Row key={i}><span className="flex items-baseline justify-between gap-2"><T className="font-medium">{f.service}</T><Badge tone={f.type === 'error' ? 'bad' : 'warn'}>{f.type}</Badge></span><T>{f.message}</T><Muted><T>{f.source}</T></Muted></Row>)}</Rows>}
-    </Panel>
-  );
-}
-
-export function Disks() {
-  const q = usePanel<HealthData>('health');
-  return (
-    <Panel title="Disk space" query={q} isEmpty={(d) => d.disks.length === 0} emptyText="No disk information.">
-      {(d) => (
-        <Rows>
-          {d.disks.map((k, i) => (
-            <Row key={i}>
-              <T className="font-medium">{k.mounts.join(', ') || k.services.join(', ')}</T>
-              {k.totalBytes ? <meter aria-label="Free space" className="h-2 w-full" min={0} max={k.totalBytes} low={k.totalBytes * 0.1} optimum={k.totalBytes} value={k.freeBytes} /> : null}
-              <Muted>{formatBytes(k.freeBytes)} free{k.totalBytes ? ` of ${formatBytes(k.totalBytes)}` : ''} · <T>{k.services.join(', ')}</T></Muted>
-            </Row>
-          ))}
-        </Rows>
-      )}
-    </Panel>
-  );
-}
-
-export function Scans() {
-  const q = usePanel<HealthData>('health');
-  return (
-    <Panel title="Last scans" query={q} isEmpty={(d) => d.scans.length === 0} emptyText="No scan information.">
-      {(d) => <Rows>{d.scans.map((s) => <Row key={s.service}><span className="flex items-baseline justify-between gap-2"><T>{s.service}</T><Muted>{s.running ? 'running now' : s.lastCompleted ? new Date(s.lastCompleted).toLocaleString() : 'unknown'}</Muted></span></Row>)}</Rows>}
-    </Panel>
-  );
-}
-
-export function Indexers() {
-  const q = usePanel<ListData<IndexerRow>>('indexers');
-  return (
-    <Panel title="Indexers" query={q} isEmpty={noItems} emptyText="No indexers.">
-      {(d) => (
-        <>
-          {d.disabledCount ? <p className="mb-2 text-sm text-[var(--warn)]">{d.disabledCount} disabled</p> : null}
-          {d.rejectionsUnavailable?.length ? <p className="mb-2 text-xs text-[var(--muted)]">Recent rejections unavailable for {d.rejectionsUnavailable.join(', ')}.</p> : null}
-          <Rows>{d.items.map((i) => <Row key={`${i.service}${i.id}`}><span className="flex items-baseline justify-between gap-2"><T className="font-medium">{i.name}</T><Badge tone={i.enabled ? 'ok' : 'bad'}>{i.enabled ? 'enabled' : 'disabled'}</Badge></span><Muted>{[i.protocol, `priority ${i.priority}`, i.disabledUntil && `until ${new Date(i.disabledUntil).toLocaleString()}`].filter(Boolean).join(' · ')}</Muted>{i.lastFailure && <Muted><T>{i.lastFailure}</T></Muted>}</Row>)}</Rows>
-        </>
       )}
     </Panel>
   );
