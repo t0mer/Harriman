@@ -9,6 +9,11 @@ on:
         description: "Version (leave blank to auto-compute YYYY.M.PATCH)"
         required: false
 
+# One release at a time, so two runs cannot resolve the same version.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 permissions:
   contents: write # push the version tag and create the GitHub release
 
