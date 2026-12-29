@@ -181,3 +181,4 @@ playwright-report/
 
 # Local pasted images
 .assets/
+wrangler.deploy.json
