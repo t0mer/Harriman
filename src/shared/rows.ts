@@ -6,10 +6,14 @@ import { z } from 'zod';
 
 const id = z.union([z.string(), z.number()]);
 
-export const stripNulls = (v: unknown): unknown =>
-  v && typeof v === 'object' && !Array.isArray(v)
-    ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null))
-    : v;
+/** Services send `null` for absent values, at any depth. Drop them so optional fields stay absent. */
+export const stripNulls = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(stripNulls);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, stripNulls(x)]));
+  }
+  return v;
+};
 const row = <T extends z.ZodType>(s: T) => z.preprocess(stripNulls, s) as unknown as z.ZodType<z.infer<T>>;
 
 export const queueRow = row(z.object({

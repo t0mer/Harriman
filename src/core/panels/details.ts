@@ -22,7 +22,13 @@ export function parseDetailsTarget(serviceId: string, id: string): DetailsTarget
 
 export function mapDetails(raw: unknown, cards: unknown): { data: DetailsData; degraded: string[] } {
   const parsed = detailsItem.parse(raw);
-  const first = (cards as { items?: unknown[] } | undefined)?.items?.[0] as { poster?: unknown } | undefined;
-  const poster = posterUrl(first?.poster);
+  // The card for THIS item: matched by ref, never by position.
+  const items = (cards as { items?: unknown[] } | undefined)?.items;
+  const mine = Array.isArray(items)
+    ? (items as { ref?: { service?: unknown; id?: unknown }; poster?: unknown }[]).find(
+        (c) => c?.ref && String(c.ref.service) === parsed.service && String(c.ref.id) === String(parsed.id),
+      )
+    : undefined;
+  const poster = posterUrl(mine?.poster);
   return { data: poster ? { ...parsed, poster } : parsed, degraded: [] };
 }

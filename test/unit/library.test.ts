@@ -99,6 +99,23 @@ describe('mapLibrary: card matching', () => {
   });
 });
 
+describe('nested nulls and poster normalisation', () => {
+  it('a null inside a nested object does not drop the row', () => {
+    const r = row('1', 'A', { acquisition: { service: 'radarr', id: '1', quality: null, sizeBytes: null }, ids: { tmdb: 101, tvdb: null }, ratings: { tmdb: 7, imdb: null } });
+    const { data } = mapLibrary(envelope([r]), undefined, () => { throw new Error('row dropped'); });
+    expect(data.items).toHaveLength(1);
+    expect(data.items[0]?.acquisition).toEqual({ service: 'radarr', id: '1' });
+    expect(data.items[0]?.ids).toEqual({ tmdb: 101 });
+  });
+  it('returns the normalised URL, not the raw string', () => {
+    expect(posterUrl('https://IMAGE.tmdb.org/t/p/a.jpg')).toBe('https://image.tmdb.org/t/p/a.jpg');
+    expect(posterUrl(' https://image.tmdb.org/a.jpg')).toBe('https://image.tmdb.org/a.jpg');
+    // A backslash is a path separator for https, so this stays on the allowed host; the normalised URL is what is returned.
+    expect(posterUrl('https://image.tmdb.org\\@evil.example/a.jpg')).toBe('https://image.tmdb.org/@evil.example/a.jpg');
+    expect(posterUrl('https://image.tmdb.org:8443/a.jpg')).toBeUndefined();
+  });
+});
+
 describe('details target', () => {
   it('splits an instance id into service type and instance', () => {
     expect(parseDetailsTarget('radarr/hd', '12')).toEqual({ ok: true, args: { service: 'radarr', instance: 'hd', id: '12' }, key: 'details:radarr/hd:12' });
@@ -119,10 +136,18 @@ describe('mapDetails', () => {
     expect(JSON.stringify(data)).not.toContain('/media/secret');
     expect(data).not.toHaveProperty('quality');
   });
+  it('takes the poster from the card that matches the requested item, never just the first', () => {
+    const cards = { items: [
+      { ref: { service: 'radarr', id: '99' }, poster: 'https://image.tmdb.org/t/p/other.jpg' },
+      { ref: { service: 'radarr', id: '3' }, poster: 'https://image.tmdb.org/t/p/mine.jpg' },
+    ] };
+    expect(mapDetails(raw, cards).data.poster).toBe('https://image.tmdb.org/t/p/mine.jpg');
+    expect(mapDetails(raw, { items: [{ ref: { service: 'radarr', id: '99' }, poster: 'https://image.tmdb.org/t/p/other.jpg' }] }).data).not.toHaveProperty('poster');
+  });
   it('takes the poster from the card only when it is on an allowed host', () => {
-    const ok = mapDetails(raw, { items: [{ poster: 'https://image.tmdb.org/t/p/w342/a.jpg' }] });
+    const ok = mapDetails(raw, { items: [{ ref: { service: 'radarr', id: '3' }, poster: 'https://image.tmdb.org/t/p/w342/a.jpg' }] });
     expect(ok.data.poster).toBe('https://image.tmdb.org/t/p/w342/a.jpg');
-    expect(mapDetails(raw, { items: [{ poster: 'https://evil.example/a.jpg' }] }).data).not.toHaveProperty('poster');
+    expect(mapDetails(raw, { items: [{ ref: { service: 'radarr', id: '3' }, poster: 'https://evil.example/a.jpg' }] }).data).not.toHaveProperty('poster');
   });
   it('rejects a response that is not an item', () => {
     expect(() => mapDetails({ nope: 1 }, undefined)).toThrow();

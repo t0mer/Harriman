@@ -77,7 +77,7 @@ export function posterUrl(v: unknown): string | undefined {
   try {
     const u = new URL(v);
     if (u.protocol !== 'https:' || u.username || u.password || u.port || !POSTER_HOSTS.has(u.hostname)) return undefined;
-    return v;
+    return u.href; // what was checked is what is returned
   } catch {
     return undefined;
   }
