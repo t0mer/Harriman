@@ -15,7 +15,8 @@
     "dev:worker": "wrangler dev",
     "build:node": "esbuild src/platform/node/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/node/main.mjs",
     "build:web": "vite build --config web/vite.config.ts",
-    "dev:web": "vite --config web/vite.config.ts"
+    "dev:web": "vite --config web/vite.config.ts",
+    "test:e2e": "npm run build:web && playwright test"
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",
@@ -27,6 +28,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^5.20261225.1",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
