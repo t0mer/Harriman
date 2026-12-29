@@ -90,7 +90,11 @@ export function createRefresher(opts: RefresherOptions) {
         backoff.delete(key);
         backoff.set(key, { failures, nextAt: now() + delay, error });
         // Keys can come from user input (library filters, details ids); never let this grow without bound.
-        while (backoff.size > BACKOFF_MAX_KEYS) backoff.delete(backoff.keys().next().value as string);
+        // Evict the oldest user-driven key first, so a flood of them cannot lift a fixed panel's throttle.
+        while (backoff.size > BACKOFF_MAX_KEYS) {
+          const dynamic = [...backoff.keys()].find((k) => k.startsWith('library:') || k.startsWith('details:'));
+          backoff.delete(dynamic ?? (backoff.keys().next().value as string));
+        }
         return { ok: false, error };
       } finally {
         release();

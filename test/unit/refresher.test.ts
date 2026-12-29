@@ -215,4 +215,15 @@ describe('refresher: hardening', () => {
     for (let i = 0; i < 1200; i++) await r.get(`details:x:${i}`, TTL, boom);
     expect(r.backoffSize()).toBeLessThanOrEqual(500);
   });
+
+  it('a flood of dynamic keys never evicts the backoff of a fixed panel', async () => {
+    const { r } = setup();
+    const boom = async () => { throw new McpCallError('arr_mcp_unreachable', 'down'); };
+    await r.get('health', TTL, boom);
+    let calls = 0;
+    const counting = async () => { calls++; throw new McpCallError('arr_mcp_unreachable', 'down'); };
+    for (let i = 0; i < 1200; i++) await r.get(`details:x:${i}`, TTL, boom);
+    await r.get('health', TTL, counting); // still backing off: arr-mcp is not called again
+    expect(calls).toBe(0);
+  });
 });
