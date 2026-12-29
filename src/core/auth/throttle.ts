@@ -32,6 +32,11 @@ export function throttleKey(addr: string): string {
   const a = addr.trim().toLowerCase();
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(a);
   if (mapped) return mapped[1] as string;
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(a);
+  if (hex) {
+    const [hi, lo] = [parseInt(hex[1] as string, 16), parseInt(hex[2] as string, 16)];
+    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  }
   if (!a.includes(':') || !/^[0-9a-f:.]+$/.test(a)) return a;
   const [head = '', tail] = a.split('::') as [string, string?];
   const h = head ? head.split(':') : [];

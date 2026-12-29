@@ -118,6 +118,8 @@ describe('throttleKey', () => {
   it('leaves IPv4 alone and unwraps IPv4-mapped IPv6', () => {
     expect(throttleKey('203.0.113.7')).toBe('203.0.113.7');
     expect(throttleKey('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(throttleKey('::ffff:cb00:7107')).toBe('203.0.113.7'); // hex form of the same address
+    expect(throttleKey('::FFFF:CB00:7107')).toBe('203.0.113.7');
   });
   it('collapses an IPv6 address to its /64', () => {
     const a = throttleKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd');
