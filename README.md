@@ -55,7 +55,7 @@ Parsed once at startup. An invalid value fails with a message naming the variabl
 | `HARRIMAN_PASSWORD` | required, secret | Dashboard password, at least 12 characters. No default and none is generated. |
 | `SESSION_DAYS` | `30` | Session lifetime, 1 to 90 days. |
 | `COOKIE_SECURE` | `false` | Docker only. Set `true` when served over HTTPS (also uses the `__Host-` cookie prefix). The Worker is always secure. |
-| `ALLOWED_HOSTS` | empty | Comma-separated `Host` values. Empty accepts any host. |
+| `ALLOWED_HOSTS` | empty | Comma-separated `Host` values (with or without port). Empty accepts any host. `/healthz` is always answered. Recommended in production. |
 | `DEFAULT_THEME` | `system` | `light`, `dark` or `system`. Reported by `/api/meta`; the UI currently follows the system setting. |
 | `PORT` | `8080` | Docker only. |
 | `LOG_LEVEL` | `info` | Accepted and validated, not applied yet. |
@@ -78,6 +78,8 @@ All routes except `/healthz` and `POST /api/login` need a session cookie and ans
 ## Security notes
 
 - **Use HTTPS for anything beyond a trusted LAN.** Over plain HTTP the password is sent unencrypted. Set `COOKIE_SECURE=true` once you serve over HTTPS.
+- **Behind a reverse proxy, preserve the `Host` header** (nginx: `proxy_set_header Host $host;`). POST requests are only accepted when the browser's `Origin` host equals the request's host; a proxy that rewrites `Host` makes every login and logout fail with `403`.
+- **Set `ALLOWED_HOSTS`** to your public hostname(s). Without it the app answers on any `Host`, which leaves it open to DNS-rebinding style access. `/healthz` is exempt so health checks keep working.
 - **Behind a reverse proxy**, the Docker build throttles by socket address and never trusts `X-Forwarded-For`, so all clients share one counter (5 failures in 15 minutes locks everyone out of logging in; existing sessions keep working). The Worker uses `CF-Connecting-IP`.
 - The global limit of 30 failed attempts a minute means anyone who can reach the login page can briefly block new logins by guessing. This is a deliberate trade-off: it caps distributed guessing at the cost of availability for new logins.
 - Docker keeps sessions in memory, so a restart logs everyone out. The Worker keeps them in the Durable Object.
