@@ -44,9 +44,16 @@ export function createApp(deps: Deps): Hono {
 
   const app = new Hono();
 
-  // 1. Host allow-list.
+  // 1. Security headers on every response, including refusals.
   app.use('*', async (c, next) => {
-    if (config.ALLOWED_HOSTS.length > 0) {
+    await next();
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(k, v);
+  });
+
+  // 2. Host allow-list. /healthz is exempt: it reveals nothing and the container healthcheck
+  // calls it with Host 127.0.0.1.
+  app.use('*', async (c, next) => {
+    if (config.ALLOWED_HOSTS.length > 0 && c.req.path !== '/healthz') {
       const host = new URL(c.req.url).host.toLowerCase();
       const name = host.replace(/:\d+$/, '');
       if (!config.ALLOWED_HOSTS.includes(host) && !config.ALLOWED_HOSTS.includes(name)) {
@@ -54,12 +61,6 @@ export function createApp(deps: Deps): Hono {
       }
     }
     await next();
-  });
-
-  // 2. Security headers on every response, including errors.
-  app.use('*', async (c, next) => {
-    await next();
-    for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(k, v);
   });
 
   addHealthz(app);

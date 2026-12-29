@@ -70,10 +70,18 @@ describe('node: auth with a fake clock', () => {
     expect((await app.request(`${ORIGIN}/api/login`, loginReq('2001:db8:1:3::1'))).status).toBe(204);
   });
 
-  it('honours ALLOWED_HOSTS', async () => {
+  it('honours ALLOWED_HOSTS for the API, with security headers on the refusal', async () => {
     const { app } = makeApp({ env: { ALLOWED_HOSTS: 'harriman.test' } });
-    expect((await app.request(`${ORIGIN}/healthz`)).status).toBe(200);
-    expect((await app.request('https://evil.test/healthz')).status).toBe(403);
+    expect((await app.request(`${ORIGIN}/api/meta`)).status).toBe(401);
+    const refused = await app.request('https://evil.test/api/meta');
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get('content-security-policy')).toContain("default-src 'self'");
+    expect(refused.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('keeps /healthz answering for any Host, so the container healthcheck works behind ALLOWED_HOSTS', async () => {
+    const { app } = makeApp({ env: { ALLOWED_HOSTS: 'harriman.test' } });
+    expect(await (await app.request('http://127.0.0.1:8080/healthz')).text()).toBe('ok');
   });
 
   it('never logs the submitted username or password', async () => {
@@ -101,18 +109,37 @@ describe('node: malformed bodies still use up throttle slots', () => {
 });
 
 describe('node: route walk', () => {
-  it('denies every registered API route without a session', async () => {
-    const { app } = makeApp();
-    const routes = app.routes.filter((r) => r.path.startsWith('/api/') && !r.path.endsWith('*') && r.path !== '/api/login');
-    expect(routes.length).toBeGreaterThanOrEqual(2); // meta, logout
-    for (const r of routes) {
-      const path = r.path.replace(/:[^/]+/g, 'x');
+  // The only routes that may answer without a session. Anything else must be denied.
+  const PUBLIC = new Set(['GET /healthz', 'ALL /healthz', 'POST /api/login', 'GET /*', 'ALL /*']);
+
+  it('denies every registered route without a session, and fails on any new public route', async () => {
+    const { app } = makeApp({ staticHandler: (c) => c.text('shell') });
+    const unexpected: string[] = [];
+    let walked = 0;
+    for (const r of app.routes) {
+      if (PUBLIC.has(`${r.method} ${r.path}`)) continue;
+      if (!r.path.startsWith('/api')) {
+        unexpected.push(`${r.method} ${r.path}`); // a new route outside /api would be public
+        continue;
+      }
+      const path = r.path.replace(/:[^/]+/g, 'x').replace(/\*/g, 'x');
+      const method = r.method === 'ALL' ? 'GET' : r.method;
       const res = await app.request(`${ORIGIN}${path}`, {
-        method: r.method,
+        method,
         headers: { ...json, 'x-test-ip': '198.51.100.77' },
-        body: r.method === 'POST' ? '{}' : undefined,
+        body: method === 'POST' ? '{}' : undefined,
       });
       expect(res.status, `${r.method} ${r.path}`).toBe(401);
+      walked++;
     }
+    expect(unexpected).toEqual([]);
+    expect(walked).toBeGreaterThanOrEqual(3); // meta, logout, the /api/* guards
+  });
+
+  it('would catch a data route added outside /api', async () => {
+    const { app } = makeApp();
+    app.get('/metrics', (c) => c.text('secret data'));
+    const stray = app.routes.filter((r) => !r.path.startsWith('/api') && !PUBLIC.has(`${r.method} ${r.path}`));
+    expect(stray.map((r) => r.path)).toContain('/metrics');
   });
 });
