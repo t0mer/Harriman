@@ -6,6 +6,12 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "harriman.example.com", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist/web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/healthz"]
+  },
   "durable_objects": {
     "bindings": [{ "name": "STACK", "class_name": "StackObject" }]
   },

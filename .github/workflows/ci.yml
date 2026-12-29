@@ -20,9 +20,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run build:web
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
       - name: Worker dry run
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-out"
         env:
