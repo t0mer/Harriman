@@ -5,6 +5,7 @@ import { credentialTag, verifyCredentials, type Credentials } from './auth/crede
 import { cookieName, createSessionService } from './auth/session.ts';
 import type { Config } from './config.ts';
 import { throttleKey } from './auth/throttle.ts';
+import { addHealthz } from './health.ts';
 import { SECURITY_HEADERS } from './security.ts';
 import type { LoginThrottle, SessionStore } from './store/types.ts';
 
@@ -61,11 +62,7 @@ export function createApp(deps: Deps): Hono {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(k, v);
   });
 
-  app.get('/healthz', (c) => {
-    c.header('Cache-Control', 'no-store');
-    return c.text('ok');
-  });
-  app.all('/healthz', (c) => c.text('method not allowed', 405));
+  addHealthz(app);
 
   // 3. Request guards for the API.
   app.use('/api/*', async (c, next) => {

@@ -1,15 +1,57 @@
-import { DurableObject } from 'cloudflare:workers';
+import type { Hono } from 'hono';
 import { createApp } from '../../core/app.ts';
 import { parseConfig } from '../../core/config.ts';
+import { createFailClosedApp } from '../../core/failClosed.ts';
+import type { LoginThrottle, SessionRecord, SessionStore } from '../../core/store/types.ts';
+import { StackObject } from './stackObject.ts';
 
-type Env = Record<string, string | undefined> & { STACK: DurableObjectNamespace };
+export { StackObject };
 
-/** Stub for M0. Holds the store, single-flight map and MCP client from M3. */
-export class StackObject extends DurableObject {}
+interface Env {
+  STACK: DurableObjectNamespace<StackObject>;
+  [key: string]: unknown;
+}
+
+const log = (event: Record<string, unknown>) => console.log(JSON.stringify(event));
+
+// Built lazily on the first request: no work at module scope.
+let app: Hono | undefined;
+
+function build(env: Env): Hono {
+  const vars: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(env)) if (typeof v === 'string') vars[k] = v;
+  let config;
+  try {
+    config = parseConfig(vars);
+  } catch (err) {
+    log({ level: 'error', msg: (err as Error).message });
+    return createFailClosedApp();
+  }
+  // One Durable Object instance, addressed by a fixed name. Wrapped so `this` is never lost.
+  const stub = () => env.STACK.getByName('stack');
+  const sessions: SessionStore = {
+    put: (r: SessionRecord) => stub().sessionPut(r),
+    get: (hash) => stub().sessionGet(hash),
+    delete: (hash) => stub().sessionDelete(hash),
+  };
+  const throttle: LoginThrottle = {
+    attempt: (key, now) => stub().attempt(key, now),
+    release: (key, now) => stub().release(key, now),
+  };
+  return createApp({
+    config,
+    sessions,
+    throttle,
+    clientAddress: (c) => c.req.header('cf-connecting-ip') ?? 'unknown',
+    secureCookie: true, // always Secure on the Worker
+    version: typeof env['HARRIMAN_VERSION'] === 'string' ? env['HARRIMAN_VERSION'] : 'dev',
+    log,
+  });
+}
 
 export default {
-  fetch(request: Request, env: Env, _ctx: ExecutionContext): Response | Promise<Response> {
-    const config = parseConfig(env);
-    return createApp({ config }).fetch(request);
+  fetch(request: Request, env: Env): Response | Promise<Response> {
+    app ??= build(env);
+    return app.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
