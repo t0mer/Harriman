@@ -55,16 +55,19 @@ export function panelsSuite(t: PanelsTarget): void {
     const body = (await res.json()) as Lib;
     expect(body.data.items).toHaveLength(20);
     expect(body.data).toMatchObject({ total: 25, offset: 0, hasMore: true });
+    const sec = await get('/api/library?sort=title');
+    expect(sec.headers.get('cache-control')).toBe('no-store');
+    expect(sec.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(sec.headers.get('content-security-policy')).toContain("default-src 'self'");
+    expect(await sec.text()).not.toContain(t.secret());
     for (const it of body.data.items) expect(it.poster, it.title).toMatch(new RegExp(`^https://image\\.tmdb\\.org/.*fixture-poster-${numberOf(it.title)}\\.jpg$`));
   });
 
-  it('paging past 20 shows the right poster on each title (page 2 has no cards, so no wrong posters)', async () => {
+  it('paging past 20 shows the right poster on each title', async () => {
     const body = (await (await get('/api/library?sort=title&offset=20')).json()) as Lib;
     expect(body.data.items).toHaveLength(5);
     expect(body.data).toMatchObject({ total: 25, offset: 20, hasMore: false });
-    for (const it of body.data.items) {
-      if (it.poster) expect(it.poster).toContain(`fixture-poster-${numberOf(it.title)}.jpg`);
-    }
+    for (const it of body.data.items) expect(it.poster, it.title).toContain(`fixture-poster-${numberOf(it.title)}.jpg`);
   });
 
   it('refuses invalid library filters with a 400 and does not call arr-mcp', async () => {
