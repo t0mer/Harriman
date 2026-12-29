@@ -1,4 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
+import { parseConfig } from '../../core/config.ts';
+import { createDataApp } from '../../core/data.ts';
+import { gatewayFromConfig } from '../../core/mcp/gateway.ts';
+import { createRefresher } from '../../core/store/refresh.ts';
+import { SqliteSnapshotStore } from './sqliteSnapshotStore.ts';
 import { PER_IP_WINDOW_MS, throttleDecision } from '../../core/auth/throttle.ts';
 import { MAX_SESSIONS, type SessionRecord, type ThrottleVerdict } from '../../core/store/types.ts';
 
@@ -12,8 +17,12 @@ type SessionRow = { hash: string; tag: string; created_at: number; expires_at: n
 export class StackObject extends DurableObject {
   private readonly sql = this.ctx.storage.sql;
 
+  private data: { fetch(r: Request): Response | Promise<Response> } | undefined;
+  private readonly vars: Record<string, string | undefined> = {};
+
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as never);
+    for (const [k, v] of Object.entries((env ?? {}) as Record<string, unknown>)) if (typeof v === 'string') this.vars[k] = v;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (
       hash TEXT PRIMARY KEY, tag TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS attempts (key TEXT NOT NULL, at INTEGER NOT NULL)`);
@@ -54,5 +63,31 @@ export class StackObject extends DurableObject {
       'DELETE FROM attempts WHERE rowid = (SELECT rowid FROM attempts WHERE key = ? AND at = ? LIMIT 1)',
       key, now,
     );
+  }
+
+  /**
+   * The authenticated data routes. The cache, the single-flight map and the arr-mcp client all
+   * live in this one instance. The Worker only forwards requests here after checking the session.
+   */
+  fetch(request: Request): Response | Promise<Response> {
+    if (!this.data) {
+      const config = parseConfig(this.vars);
+      const version = this.vars['HARRIMAN_VERSION'] ?? 'dev';
+      const log = (event: Record<string, unknown>) => console.log(JSON.stringify(event));
+      this.data = createDataApp({
+        config,
+        gateway: gatewayFromConfig(config, version),
+        refresher: createRefresher({
+          store: new SqliteSnapshotStore(this.sql),
+          now: Date.now,
+          log,
+          keepAlive: (p) => this.ctx.waitUntil(p),
+        }),
+        version,
+        log,
+        now: Date.now,
+      });
+    }
+    return this.data.fetch(request);
   }
 }

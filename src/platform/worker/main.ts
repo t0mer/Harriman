@@ -2,9 +2,6 @@ import type { Hono } from 'hono';
 import { createApp } from '../../core/app.ts';
 import { parseConfig } from '../../core/config.ts';
 import { createFailClosedApp } from '../../core/failClosed.ts';
-import { createRefresher } from '../../core/store/refresh.ts';
-import { MemorySnapshotStore } from '../node/memoryStore.ts';
-import { gatewayFromConfig } from '../../core/mcp/gateway.ts';
 import type { LoginThrottle, SessionRecord, SessionStore } from '../../core/store/types.ts';
 import { StackObject } from './stackObject.ts';
 
@@ -19,8 +16,6 @@ const log = (event: Record<string, unknown>) => console.log(JSON.stringify(event
 
 // Built lazily on the first request: no work at module scope.
 let app: Hono | undefined;
-
-let currentCtx: ExecutionContext | undefined;
 
 function build(env: Env): Hono {
   const vars: Record<string, string | undefined> = {};
@@ -46,8 +41,7 @@ function build(env: Env): Hono {
   const version = typeof env['HARRIMAN_VERSION'] === 'string' ? env['HARRIMAN_VERSION'] : 'dev';
   return createApp({
     config,
-    gateway: gatewayFromConfig(config, version),
-    refresher: createRefresher({ store: new MemorySnapshotStore(), now: Date.now, log, keepAlive: (p) => currentCtx?.waitUntil(p) }),
+    data: { fetch: (r) => stub().fetch(r) },
     sessions,
     throttle,
     clientAddress: (c) => c.req.header('cf-connecting-ip') ?? 'unknown',
@@ -58,8 +52,7 @@ function build(env: Env): Hono {
 }
 
 export default {
-  fetch(request: Request, env: Env, ctx: ExecutionContext): Response | Promise<Response> {
-    currentCtx = ctx;
+  fetch(request: Request, env: Env): Response | Promise<Response> {
     app ??= build(env);
     return app.fetch(request);
   },
