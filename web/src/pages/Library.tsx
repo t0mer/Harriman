@@ -93,7 +93,7 @@ export function LibraryPage() {
       {q.isPending ? (
         <div aria-busy="true" data-state="loading" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
           {Array.from({ length: 12 }, (_, i) => <div key={i} className="aspect-[2/3] animate-pulse rounded bg-[var(--border)]" />)}
-          <p className="col-span-full text-sm text-[var(--muted)]">Loading the library. After a quiet spell the first load can take around ten seconds while arr-mcp rebuilds its index.</p>
+          <p className="col-span-full text-sm text-[var(--muted)]">Loading the library. After a quiet spell the first load can take around ten seconds while the library index is rebuilt.</p>
         </div>
       ) : !data ? (
         <p data-state="error" className="rounded border border-[var(--danger)] px-3 py-2 text-[var(--danger)]">{resp?.error?.message ?? 'Could not load the library. Try again shortly.'}</p>
