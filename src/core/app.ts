@@ -1,4 +1,5 @@
 import { Hono, type Context, type Handler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { credentialTag, verifyCredentials, type Credentials } from './auth/credentials.ts';
 import { cookieName, createSessionService } from './auth/session.ts';
@@ -88,6 +89,12 @@ export function createApp(deps: Deps): Hono {
     await next();
   });
 
+  // Cap request bodies while they are read (Content-Length and streamed bytes), before any buffering.
+  app.use(
+    '/api/*',
+    bodyLimit({ maxSize: MAX_LOGIN_BODY, onError: (c) => c.json({ error: 'payload_too_large' }, 413) }),
+  );
+
   // 4. Authentication: deny by default. Only POST /api/login is exempt.
   app.use('/api/*', async (c, next) => {
     if (c.req.method === 'POST' && c.req.path === '/api/login') return next();
@@ -106,18 +113,15 @@ export function createApp(deps: Deps): Hono {
       c.header('Retry-After', String(verdict.retryAfter));
       return c.json({ error: 'too_many_attempts' }, 429);
     }
-    const raw = await c.req.text();
     let body: unknown;
     try {
-      body = raw.length <= MAX_LOGIN_BODY ? JSON.parse(raw) : undefined;
+      body = await c.req.json();
     } catch {
       body = undefined;
     }
     const { username, password } = (body ?? {}) as { username?: unknown; password?: unknown };
-    if (typeof username !== 'string' || typeof password !== 'string') {
-      await deps.throttle.release(key, at);
-      return c.json({ error: 'bad_request' }, 400);
-    }
+    // Malformed requests keep their throttle slot, so junk cannot be sent for free.
+    if (typeof username !== 'string' || typeof password !== 'string') return c.json({ error: 'bad_request' }, 400);
 
     if (!(await verifyCredentials(creds, username, password))) {
       // Never log the submitted username or password.
@@ -143,6 +147,8 @@ export function createApp(deps: Deps): Hono {
   });
 
   app.get('/api/meta', (c) => c.json({ version: deps.version, theme: config.DEFAULT_THEME, panels: [], services: [] }));
+
+  app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
   if (deps.staticHandler) app.get('*', deps.staticHandler);
   return app;

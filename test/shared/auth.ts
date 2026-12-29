@@ -89,7 +89,15 @@ export function authSuite(t: AuthTarget): void {
       expect((await post('/api/login', {}, { ct: 'text/plain', raw: 'x' })).status).toBe(415);
       expect((await post('/api/login', {}, { raw: '{not json' })).status).toBe(400);
       expect((await post('/api/login', { username: 1, password: 2 })).status).toBe(400);
-      expect((await post('/api/login', {}, { raw: 'x'.repeat(5000) })).status).toBe(400);
+      expect((await post('/api/login', {}, { raw: 'x'.repeat(5000) })).status).toBe(413);
+      const chunked = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('x'.repeat(5000))); c.close(); } });
+      const streamed = await t.call(`${ORIGIN}/api/login`, {
+        method: 'POST',
+        headers: { [t.ipHeader]: freshIp(), origin: ORIGIN, 'content-type': 'application/json' },
+        body: chunked,
+        duplex: 'half',
+      } as RequestInit);
+      expect(streamed.status).toBe(413);
     });
   });
 
@@ -101,6 +109,11 @@ export function authSuite(t: AuthTarget): void {
       expect(out.status).toBe(204);
       expect(out.headers.get('set-cookie') ?? '').toMatch(/Max-Age=0|Expires=/i);
       expect((await get('/api/meta', cookie)).status).toBe(401);
+    });
+    it('answers 404 JSON for unknown API paths once logged in, never the app shell', async () => {
+      const res = await get('/api/definitely-not-a-route', await login());
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'not_found' });
     });
     it('rejects a forged session id', async () => {
       expect((await get('/api/meta', `${t.cookieName}=${'A'.repeat(43)}`)).status).toBe(401);

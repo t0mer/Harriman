@@ -27,7 +27,7 @@ describe('node: auth with a fake clock', () => {
     expect((await meta()).status).toBe(401);
   });
 
-  it.each([
+  it.each<Record<string, string>>([
     { HARRIMAN_PASSWORD: 'a completely new password' },
     { HARRIMAN_USERNAME: 'someone-else' },
     { ARR_MCP_TOKEN: 'rotated-token' },
@@ -87,6 +87,16 @@ describe('node: auth with a fake clock', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ event: 'login_failed', ip: '198.51.100.9' });
     expect(JSON.stringify(events)).not.toMatch(/secret-user|secret-pass/);
+  });
+});
+
+describe('node: malformed bodies still use up throttle slots', () => {
+  it('does not give the slot back for bad requests', async () => {
+    const { app } = makeApp({ clock: () => 7_000_000 });
+    const bad = () =>
+      app.request(`${ORIGIN}/api/login`, { method: 'POST', headers: { ...json, 'x-test-ip': '198.51.100.88' }, body: '{nope' });
+    for (let i = 0; i < 5; i++) expect((await bad()).status).toBe(400);
+    expect((await bad()).status).toBe(429);
   });
 });
 
