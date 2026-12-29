@@ -1,17 +1,44 @@
+import { readFileSync } from 'node:fs';
 import { serve } from '@hono/node-server';
+import { getConnInfo } from '@hono/node-server/conninfo';
+import { serveStatic } from '@hono/node-server/serve-static';
+import type { Handler } from 'hono';
 import { createApp } from '../../core/app.ts';
 import { parseConfig } from '../../core/config.ts';
+import { resolveEnv } from './env.ts';
+import { MemoryLoginThrottle, MemorySessionStore } from './memoryStore.ts';
+
+const log = (event: Record<string, unknown>) => console.log(JSON.stringify(event));
 
 let config;
 try {
-  config = parseConfig(process.env);
+  config = parseConfig(resolveEnv(process.env, (p) => readFileSync(p, 'utf8')));
 } catch (err) {
-  console.error(JSON.stringify({ level: 'error', msg: (err as Error).message }));
+  // Fail closed: never start without a valid login configuration.
+  log({ level: 'error', msg: (err as Error).message });
   process.exit(1);
 }
 
-const server = serve({ fetch: createApp({ config }).fetch, port: config.PORT });
-console.log(JSON.stringify({ level: 'info', msg: 'listening', port: config.PORT }));
+// Static app shell. Hono's middleware chain adds the security headers; unknown paths fall back to the SPA.
+const files = serveStatic({ root: './public' });
+const index = serveStatic({ root: './public', path: 'index.html' });
+const noop = async () => {};
+const staticHandler: Handler = async (c, next) => (await files(c, noop)) ?? index(c, next);
+
+const app = createApp({
+  config,
+  sessions: new MemorySessionStore(),
+  throttle: new MemoryLoginThrottle(),
+  // Socket address only. X-Forwarded-For is client-controlled and is never trusted.
+  clientAddress: (c) => getConnInfo(c).remote.address ?? 'unknown',
+  secureCookie: config.COOKIE_SECURE,
+  version: process.env['HARRIMAN_VERSION'] ?? 'dev',
+  log,
+  staticHandler,
+});
+
+const server = serve({ fetch: app.fetch, port: config.PORT });
+log({ level: 'info', msg: 'listening', port: config.PORT });
 
 const shutdown = () => {
   server.close(() => process.exit(0));
