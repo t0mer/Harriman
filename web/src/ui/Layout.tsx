@@ -17,7 +17,7 @@ const NAV = [
 const NEXT: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
 const ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 
-export function Layout({ here, kiosk, defaultTheme, children }: { here: string; kiosk: boolean; defaultTheme?: Theme | undefined; children: ReactNode }) {
+export function Layout({ here, kiosk, defaultTheme, title, children }: { here: string; kiosk: boolean; defaultTheme?: Theme | undefined; title: string; children: ReactNode }) {
   const queries = useQueryClient();
   const [theme, setTheme] = useState<Theme>(() => loadTheme(defaultTheme ?? 'system'));
   const [logoutFailed, setLogoutFailed] = useState(false);
@@ -40,6 +40,8 @@ export function Layout({ here, kiosk, defaultTheme, children }: { here: string; 
   }
 
   return (
+    <>
+    <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-10 focus:rounded focus:bg-[var(--accent)] focus:px-3 focus:py-2 focus:text-[var(--accent-text)]">Skip to content</a>
     <div className={cn('mx-auto flex min-h-screen w-full flex-col gap-4 p-4 sm:p-6', kiosk ? 'max-w-[110rem] text-lg' : 'max-w-6xl')}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-6">
@@ -65,7 +67,11 @@ export function Layout({ here, kiosk, defaultTheme, children }: { here: string; 
         )}
       </header>
       {logoutFailed && <p role="alert" className="text-sm text-[var(--danger)]">Could not log out. You are still signed in; try again.</p>}
-      <main id="main" className="flex flex-col gap-4">{children}</main>
+      <main id="main" tabIndex={-1} className="flex flex-col gap-4 focus:outline-none">
+        <h1 className="sr-only">{title}</h1>
+        {children}
+      </main>
     </div>
+    </>
   );
 }

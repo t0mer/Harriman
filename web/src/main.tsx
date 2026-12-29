@@ -11,6 +11,7 @@ import { useLocation } from './router.ts';
 import { Layout } from './ui/Layout.tsx';
 import './styles.css';
 
+const TITLES: Record<string, string> = { '/': 'Overview', '/library': 'Library', '/calendar': 'Calendar', '/gaps': 'Gaps', '/system': 'System' };
 const PAGES: Record<string, () => React.JSX.Element> = { '/': Overview, '/library': LibraryPage, '/calendar': CalendarPage, '/gaps': GapsPage, '/system': SystemPage };
 
 function Shell({ here }: { here: string }) {
@@ -18,7 +19,7 @@ function Shell({ here }: { here: string }) {
   const kiosk = new URLSearchParams(location.search).get('kiosk') === '1';
   const Page = PAGES[here.split('?')[0] ?? '/'];
   return (
-    <Layout here={here} kiosk={kiosk} defaultTheme={meta.data?.theme}>
+    <Layout here={here} kiosk={kiosk} defaultTheme={meta.data?.theme} title={TITLES[here.split('?')[0] ?? '/'] ?? 'Not found'}>
       {Page ? <Page /> : <p className="text-[var(--muted)]">Page not found.</p>}
     </Layout>
   );
