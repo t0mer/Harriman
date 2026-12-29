@@ -106,6 +106,26 @@ The Worker is configured in [`wrangler.jsonc`](wrangler.jsonc) with placeholders
 5. Deploy, and serve the Worker over HTTPS on a custom domain: `npx wrangler deploy`.
 6. Recommended: put a second Access application, with your normal identity provider, in front of Harriman itself, and set `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` (see [Configuration](#configuration)). The username and password still apply.
 
+#### Deploy from GitHub Actions
+
+Instead of steps 3 to 5 by hand, the **Deploy Worker** workflow ([`deploy-worker.yml`](.github/workflows/deploy-worker.yml)) deploys to your own Cloudflare account and configures the Worker from your repository secrets. Every setting that exists as a secret is uploaded to the Worker as a Worker secret in the same run, so nothing is set in the dashboard.
+
+In your fork or copy of the repository, add under **Settings, Secrets and variables, Actions**:
+
+| Name | Kind | Required | Purpose |
+|---|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | secret | yes | A Cloudflare API token that may edit Workers and the zone of your domain. Used only to deploy, never uploaded to the Worker. |
+| `CLOUDFLARE_ACCOUNT_ID` | secret | yes | Your Cloudflare account id. |
+| `HARRIMAN_DOMAIN` | variable or secret | yes | The hostname to serve Harriman on, such as `harriman.example.com`. It is written into the Worker's custom-domain route. |
+| `ARR_MCP_URL` | secret | yes | Full arr-mcp URL including `/mcp` (the Tunnel hostname from step 1). |
+| `ARR_MCP_TOKEN` | secret | yes | The read-tier arr-mcp token. |
+| `HARRIMAN_USERNAME` | secret | yes | The dashboard login. |
+| `HARRIMAN_PASSWORD` | secret | yes | The dashboard password, at least 12 characters. |
+| `ARR_MCP_ACCESS_CLIENT_ID`, `ARR_MCP_ACCESS_CLIENT_SECRET` | secrets | no | The Access service token, when arr-mcp is behind Access. Set both or neither. |
+| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | secrets | no | The optional second Access layer in front of Harriman. Set both or neither. |
+
+Then run **Actions, Deploy Worker, Run workflow** on `main`. The run fails early and names any missing or invalid variable (never its value), builds the web app, and deploys with `wrangler deploy --secrets-file`. Secrets that are absent are left as they are on the Worker, and secrets are never deleted by a deploy. The workflow only runs on `main`, and only when you start it.
+
 The Worker still depends on your home connection. When arr-mcp is unreachable, the dashboard shows the last snapshot and its age.
 
 ## Configuration
