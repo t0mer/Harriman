@@ -17,7 +17,7 @@ const NAV = [
 const NEXT: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
 const ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 
-export function Layout({ here, kiosk, defaultTheme, title, children }: { here: string; kiosk: boolean; defaultTheme?: Theme | undefined; title: string; children: ReactNode }) {
+export function Layout({ here, kiosk, defaultTheme, title, version, children }: { here: string; kiosk: boolean; defaultTheme?: Theme | undefined; title: string; version?: string | undefined; children: ReactNode }) {
   const queries = useQueryClient();
   const [theme, setTheme] = useState<Theme>(() => loadTheme(defaultTheme ?? 'system'));
   const [logoutFailed, setLogoutFailed] = useState(false);
@@ -71,6 +71,7 @@ export function Layout({ here, kiosk, defaultTheme, title, children }: { here: s
         <h1 className="sr-only">{title}</h1>
         {children}
       </main>
+      {version && !kiosk && <footer className="mt-auto pt-4 text-xs text-[var(--muted)]">Harriman {version}</footer>}
     </div>
     </>
   );

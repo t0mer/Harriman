@@ -19,7 +19,7 @@ function Shell({ here }: { here: string }) {
   const kiosk = new URLSearchParams(location.search).get('kiosk') === '1';
   const Page = PAGES[here.split('?')[0] ?? '/'];
   return (
-    <Layout here={here} kiosk={kiosk} defaultTheme={meta.data?.theme} title={TITLES[here.split('?')[0] ?? '/'] ?? 'Not found'}>
+    <Layout here={here} kiosk={kiosk} defaultTheme={meta.data?.theme} version={meta.data?.version} title={TITLES[here.split('?')[0] ?? '/'] ?? 'Not found'}>
       {Page ? <Page /> : <p className="text-[var(--muted)]">Page not found.</p>}
     </Layout>
   );

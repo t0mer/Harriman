@@ -8,7 +8,7 @@ const realNow = Date.now.bind(Date);
 let offset = 0;
 Date.now = () => realNow() + offset;
 
-const stack = await startStack({ hostile: true });
+const stack = await startStack({ hostile: process.env['E2E_CLEAN'] !== '1' });
 const control = await startControl(stack, { port: 18901, onAdvance: (ms) => void (offset += ms) });
 
 Object.assign(process.env, {
