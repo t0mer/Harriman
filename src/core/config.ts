@@ -3,18 +3,30 @@ import { z } from 'zod';
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 const list = z.string().transform((v) => v.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 
-const schema = z.object({
-  ARR_MCP_URL: z.url({ protocol: /^https?$/ }),
-  ARR_MCP_TOKEN: z.string().min(1),
-  HARRIMAN_USERNAME: z.string().min(1).max(64),
-  HARRIMAN_PASSWORD: z.string().min(12),
-  SESSION_DAYS: z.coerce.number().int().min(1).max(90).default(30),
-  COOKIE_SECURE: bool.default(false),
-  ALLOWED_HOSTS: list.default([]),
-  DEFAULT_THEME: z.enum(['light', 'dark', 'system']).default('system'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(8080),
-  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
-});
+const schema = z
+  .object({
+    ARR_MCP_URL: z.url({ protocol: /^https?$/ }),
+    ARR_MCP_TOKEN: z.string().min(1),
+    ARR_MCP_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
+    ARR_MCP_ACCESS_CLIENT_ID: z.string().min(1).optional(),
+    ARR_MCP_ACCESS_CLIENT_SECRET: z.string().min(1).optional(),
+    HARRIMAN_USERNAME: z.string().min(1).max(64),
+    HARRIMAN_PASSWORD: z.string().min(12),
+    SESSION_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+    COOKIE_SECURE: bool.default(false),
+    ALLOWED_HOSTS: list.default([]),
+    DEFAULT_THEME: z.enum(['light', 'dark', 'system']).default('system'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(8080),
+    LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+  })
+  .superRefine((c, ctx) => {
+    // The Access service token is two values: both or neither.
+    const hasId = c.ARR_MCP_ACCESS_CLIENT_ID !== undefined;
+    const hasSecret = c.ARR_MCP_ACCESS_CLIENT_SECRET !== undefined;
+    if (hasId !== hasSecret) {
+      ctx.addIssue({ code: 'custom', path: [hasId ? 'ARR_MCP_ACCESS_CLIENT_SECRET' : 'ARR_MCP_ACCESS_CLIENT_ID'], message: 'required with its pair' });
+    }
+  });
 
 export type Config = z.infer<typeof schema>;
 

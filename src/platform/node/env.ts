@@ -1,5 +1,5 @@
 /** Secrets that may be supplied as <NAME>_FILE (Docker/Kubernetes secrets). */
-const SECRETS = ['ARR_MCP_TOKEN', 'HARRIMAN_PASSWORD'] as const;
+const SECRETS = ['ARR_MCP_TOKEN', 'HARRIMAN_PASSWORD', 'ARR_MCP_ACCESS_CLIENT_ID', 'ARR_MCP_ACCESS_CLIENT_SECRET'] as const;
 
 /**
  * Resolve <NAME>_FILE variables into <NAME>. Setting both forms is an error.

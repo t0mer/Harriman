@@ -22,6 +22,12 @@ describe('resolveEnv', () => {
   it('reports an unreadable file without leaking contents', () => {
     expect(() => resolveEnv({ ARR_MCP_TOKEN_FILE: '/nope' }, read)).toThrow(/ARR_MCP_TOKEN_FILE/);
   });
+  it('also reads the Access service token secrets from files', () => {
+    const files2: Record<string, string> = { '/s/id': 'abc.access\n', '/s/sec': 'shh\n' };
+    const env = resolveEnv({ ARR_MCP_ACCESS_CLIENT_ID_FILE: '/s/id', ARR_MCP_ACCESS_CLIENT_SECRET_FILE: '/s/sec' }, (p) => files2[p] as string);
+    expect(env.ARR_MCP_ACCESS_CLIENT_ID).toBe('abc.access');
+    expect(env.ARR_MCP_ACCESS_CLIENT_SECRET).toBe('shh');
+  });
   it('leaves other variables alone', () => {
     expect(resolveEnv({ PORT: '9', HARRIMAN_USERNAME: 'u' }, read)).toEqual({ PORT: '9', HARRIMAN_USERNAME: 'u' });
   });

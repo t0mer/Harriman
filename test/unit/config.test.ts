@@ -37,4 +37,20 @@ describe('parseConfig', () => {
     expect(() => parseConfig({ ...ok, COOKIE_SECURE: 'yes' })).toThrow(/COOKIE_SECURE/);
     expect(parseConfig({ ...ok, ALLOWED_HOSTS: 'a.example, b.example ,' }).ALLOWED_HOSTS).toEqual(['a.example', 'b.example']);
   });
+  it('defaults ARR_MCP_TIMEOUT_MS to 30000 and bounds it', () => {
+    expect(parseConfig(ok).ARR_MCP_TIMEOUT_MS).toBe(30000);
+    expect(parseConfig({ ...ok, ARR_MCP_TIMEOUT_MS: '5000' }).ARR_MCP_TIMEOUT_MS).toBe(5000);
+    expect(() => parseConfig({ ...ok, ARR_MCP_TIMEOUT_MS: '10' })).toThrow(/ARR_MCP_TIMEOUT_MS/);
+    expect(() => parseConfig({ ...ok, ARR_MCP_TIMEOUT_MS: '999999' })).toThrow(/ARR_MCP_TIMEOUT_MS/);
+  });
+  it('takes the Access service token as both values or neither', () => {
+    expect(parseConfig(ok).ARR_MCP_ACCESS_CLIENT_ID).toBeUndefined();
+    const both = parseConfig({ ...ok, ARR_MCP_ACCESS_CLIENT_ID: 'id.access', ARR_MCP_ACCESS_CLIENT_SECRET: 's3cret-value' });
+    expect(both.ARR_MCP_ACCESS_CLIENT_ID).toBe('id.access');
+    const idOnly = () => parseConfig({ ...ok, ARR_MCP_ACCESS_CLIENT_ID: 'id.access' });
+    expect(idOnly).toThrow(/ARR_MCP_ACCESS_CLIENT_SECRET/);
+    const secretOnly = () => parseConfig({ ...ok, ARR_MCP_ACCESS_CLIENT_SECRET: 'leaky-secret-value' });
+    expect(secretOnly).toThrow(/ARR_MCP_ACCESS_CLIENT_ID/);
+    expect(secretOnly).not.toThrow(/leaky-secret-value/);
+  });
 });
