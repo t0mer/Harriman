@@ -61,4 +61,29 @@ describe('health panel', () => {
   it('rejects a response with no services array', () => {
     expect(() => healthPanel.map({ nope: true }, vi.fn())).toThrow();
   });
+
+  it('a failing service whose row is sparse is still reported as down, never silently dropped', () => {
+    const { data, degraded } = healthPanel.map(raw({ services: [
+      { ok: true, service: 'radarr', latency_ms: 3 },
+      { ok: false, service: 'sonarr', error: { kind: 'Timeout' } },
+      { ok: false, service: 'plex', latency_ms: null },
+    ] }), vi.fn());
+    expect(data.services.map((s) => s.service)).toEqual(['radarr', 'sonarr', 'plex']);
+    expect(degraded).toEqual(['sonarr', 'plex']);
+  });
+
+  it('a malformed secondary section degrades to empty instead of failing the panel', () => {
+    const { data } = healthPanel.map(raw({ failures: [1, 2], disks: { items: 'x' } }), vi.fn());
+    expect(data.services).toHaveLength(2);
+    expect(data.failures).toEqual([]);
+    expect(data.disks).toEqual([]);
+  });
+
+  it('hostile keys such as __proto__ do not pollute anything', () => {
+    const hostile = JSON.parse('{"services":[{"ok":true,"service":"radarr","__proto__":{"polluted":true}}],"__proto__":{"polluted":true}}');
+    const { data } = healthPanel.map(hostile, vi.fn());
+    expect(data.services).toHaveLength(1);
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+    expect(JSON.stringify(data)).not.toContain('polluted');
+  });
 });

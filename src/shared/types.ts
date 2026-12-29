@@ -21,9 +21,9 @@ export type PanelResponse<T> = {
 export type ServiceHealth = {
   service: string;
   ok: boolean;
-  latencyMs: number;
+  latencyMs?: number;
   version?: string;
-  error?: { kind: string; detail: string; remedy?: string };
+  error?: { kind: string; detail?: string; remedy?: string };
 };
 
 export type HealthData = {
