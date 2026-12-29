@@ -9,7 +9,7 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit && tsc -p web --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p web --noEmit && tsc -p test/e2e --noEmit",
     "test": "vitest run",
     "dev:node": "node --experimental-strip-types src/platform/node/main.ts",
     "dev:worker": "wrangler dev",

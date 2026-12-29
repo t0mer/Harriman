@@ -174,3 +174,7 @@ scans/
 # Local dev config / Cloudflare
 .dev.vars
 .wrangler/
+
+# Playwright
+test-results/
+playwright-report/
