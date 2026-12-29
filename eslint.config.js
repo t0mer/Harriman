@@ -1,7 +1,8 @@
+import { builtinModules } from 'node:module';
 import tseslint from 'typescript-eslint';
 
 const banned = [
-  { group: ['node:*', 'cloudflare:*', '@hono/node-server', '@hono/node-server/*'],
+  { group: ['node:*', 'cloudflare:*', '@hono/node-server', '@hono/node-server/*', ...builtinModules.filter((m) => !m.startsWith('_')).flatMap((m) => [m, `${m}/*`])],
     message: 'src/core and src/shared must stay platform-neutral.' },
 ];
 
@@ -13,6 +14,11 @@ export default tseslint.config(
     files: ['src/core/**/*.ts', 'src/shared/**/*.ts'],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', { patterns: banned }],
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ImportExpression', message: 'No dynamic import() in platform-neutral code.' },
+        { selector: "CallExpression[callee.name='require']", message: 'No require() in platform-neutral code.' },
+      ],
       'no-restricted-globals': ['error', { name: 'process', message: 'No process in platform-neutral code.' }],
       'no-restricted-properties': ['error', { object: 'globalThis', property: 'process', message: 'No process in platform-neutral code.' }],
     },
