@@ -49,17 +49,23 @@ export type LibraryArgs = {
 
 /** One title in full, from get_media_details. Verified for a film; series and artist extras are not yet. */
 export const detailsItem = z.preprocess(stripNulls, z.object({
-  service: z.string(), kind: z.string(), id: scalar, title: z.string(),
+  service: z.string().optional(), kind: z.string(), id: scalar.optional(), title: z.string(),
   year: z.number().optional(), overview: z.string().optional(), genres: z.array(z.string()).optional(),
   monitored: z.boolean().optional(), status: z.string().optional(), hasFile: z.boolean().optional(),
   sizeBytes: z.number().optional(), quality: z.string().optional(),
   ids: z.record(z.string(), scalar).default({}), ratings: z.record(z.string(), z.number()).optional(),
+  // Only on a merged record (a title found by name, e.g. one only the media server holds).
+  presence: z.string().optional(),
+  playback: z.object({ user: z.string(), watched: z.boolean().optional(), playCount: z.number().optional(), lastPlayed: z.string().optional() }).optional(),
 })) as unknown as z.ZodType<Omit<DetailsData, 'poster'>>;
 
 export type DetailsData = {
-  service: string; kind: string; id: string | number; title: string; year?: number; overview?: string;
+  /** Absent on a merged record, which has no single managing service. */
+  service?: string; kind: string; id?: string | number; title: string; year?: number; overview?: string;
   genres?: string[]; monitored?: boolean; status?: string; hasFile?: boolean; sizeBytes?: number; quality?: string;
   ids: Record<string, string | number>; ratings?: Record<string, number>;
+  presence?: string;
+  playback?: { user: string; watched?: boolean; playCount?: number; lastPlayed?: string };
   /** Only ever an https URL on image.tmdb.org or artworks.thetvdb.com. */
   poster?: string;
 };

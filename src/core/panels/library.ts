@@ -1,7 +1,8 @@
 import { parseEnvelope } from '../mcp/envelope.ts';
 import { LIBRARY_PAGE_SIZE, libraryItem, type LibraryArgs, type LibraryData, type LibraryItem } from '../../shared/library.ts';
 
-export const LIBRARY_TTL_MS = 15 * 60_000;
+import { LIBRARY_TTL_MS } from '../../shared/ttl.ts';
+export { LIBRARY_TTL_MS };
 
 const KINDS = ['movie', 'series', 'artist', 'book'];
 const SORTS = ['rating', 'year', 'title', 'added'];
@@ -83,7 +84,7 @@ export function posterUrl(v: unknown): string | undefined {
   }
 }
 
-export type Card = { poster?: string; type?: string; service?: string; id?: string; tmdb?: string; tvdb?: string };
+export type Card = { overview?: string; poster?: string; type?: string; service?: string; id?: string; tmdb?: string; tvdb?: string };
 const text = (v: unknown): string | undefined => (typeof v === 'string' || typeof v === 'number' ? String(v) : undefined);
 const rec = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
 
@@ -98,6 +99,7 @@ export function readCards(cards: unknown): Card[] {
     const ids = rec(c['ids']);
     const poster = posterUrl(c['poster']);
     const card: Card = {};
+    if (typeof c['overview'] === 'string' && c['overview'].length <= 4000) card.overview = c['overview'];
     if (poster) card.poster = poster;
     if (typeof c['type'] === 'string') card.type = c['type'];
     const s = text(ref?.['service']);

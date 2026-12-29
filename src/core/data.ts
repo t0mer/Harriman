@@ -4,6 +4,7 @@ import type { Gateway } from './mcp/gateway.ts';
 import { DETAILS_TTL_MS, mapDetails, parseDetailsTarget } from './panels/details.ts';
 import { healthPanel } from './panels/health.ts';
 import { PANELS, configuredServices, isPanelId, serveKeyed, servePanel, toolFetcher, visiblePanels, type Refresher } from './panels/index.ts';
+import { TITLE_TTL_MS, mapTitleDetails, parseTitleQuery } from './panels/titleDetails.ts';
 import { POSTER_TTL_MS, mapPoster, parsePosterQuery } from './panels/poster.ts';
 import { LIBRARY_TTL_MS, libraryKey, mapLibrary, parseLibraryQuery } from './panels/library.ts';
 import type { Meta } from '../shared/types.ts';
@@ -58,6 +59,15 @@ export function createDataApp(d: DataDeps): Hono {
     if (!t.ok) return c.json({ error: 'bad_request', message: t.error }, 400);
     const f = toolFetcher(d.gateway, 'get_media_details', { ...t.args }, (x, cards) => mapDetails(x, cards), d.log, 'details');
     const r = await serveKeyed(d.refresher, t.key, DETAILS_TTL_MS, f);
+    return c.json(r.body, r.status);
+  });
+
+  // A title found by name, for titles only the media server holds (no *arr id to ask by).
+  app.get('/api/title', async (c) => {
+    const q = parseTitleQuery(new URL(c.req.url).searchParams);
+    if (!q.ok) return c.json({ error: 'bad_request', message: q.error }, 400);
+    const f = toolFetcher(d.gateway, 'get_media_details', { ...q.args }, (x, cards) => mapTitleDetails(x, cards, q.want), d.log, 'title');
+    const r = await serveKeyed(d.refresher, q.key, TITLE_TTL_MS, f);
     return c.json(r.body, r.status);
   });
 
