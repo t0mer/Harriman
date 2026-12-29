@@ -23,14 +23,16 @@ export function Overview() {
             {show('playing') && <NowPlaying />}
             {show('queue') && <Downloads />}
             {show('calendar') && <Upcoming />}
-            {show('history') && <RecentActivity />}
-            {show('requests') && <Requests />}
-            {show('next-up') && <NextUp />}
           </Grid>
           <Grid>
             <DiskChart />
             {show('queue') && <QueueChart />}
             {show('calendar') && <CalendarChart />}
+          </Grid>
+          <Grid>
+            {show('history') && <RecentActivity />}
+            {show('requests') && <Requests />}
+            {show('next-up') && <NextUp />}
           </Grid>
         </>
       )}

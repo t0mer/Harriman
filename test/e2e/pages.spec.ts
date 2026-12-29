@@ -153,3 +153,14 @@ test('overview charts: disk space, download queue and releases per day, with the
   expect(last).toBe(true);
   await expect(strip).toBeVisible();
 });
+
+test('overview order: top panels, then the three charts, then recent activity, then the status strip', async ({ page }) => {
+  await signIn(page);
+  await expect(page.getByRole('region', { name: 'Recent activity' })).toBeVisible();
+  const names = await page.$$eval('main section', (els) => els.map((e) => e.getAttribute('aria-label')));
+  const idx = (n: string) => names.indexOf(n);
+  for (const [a, b] of [['Downloads', 'Disk space'], ['Coming up', 'Disk space'], ['Disk space', 'Download queue'], ['Download queue', 'Releases per day'], ['Releases per day', 'Recent activity']] as const) {
+    expect(idx(a), `${a} before ${b}`).toBeGreaterThanOrEqual(0);
+    expect(idx(a)).toBeLessThan(idx(b));
+  }
+});
