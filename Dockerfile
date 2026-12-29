@@ -9,11 +9,11 @@ RUN npm run build:node
 # Distroless Node runtime: non-root, no shell. Pinned by digest.
 FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe
 WORKDIR /app
-COPY --from=build /app/dist/node/main.js ./main.js
+COPY --from=build /app/dist/node/main.mjs ./main.mjs
 COPY scripts/healthcheck.mjs ./healthcheck.mjs
 USER nonroot
 ENV NODE_ENV=production
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD ["/nodejs/bin/node", "/app/healthcheck.mjs"]
-CMD ["main.js"]
+CMD ["main.mjs"]
