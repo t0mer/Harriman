@@ -2,12 +2,13 @@ export type Theme = 'light' | 'dark' | 'system';
 const KEY = 'harriman-theme';
 
 // Storage can throw (private mode, blocked cookies), so every access is guarded.
-export function loadTheme(fallback: Theme = 'system'): Theme {
+/** The visitor's own choice, or null when they have not made one (so DEFAULT_THEME applies). */
+export function loadTheme(): Theme | null {
   try {
     const v = localStorage.getItem(KEY);
-    return v === 'light' || v === 'dark' || v === 'system' ? v : fallback;
+    return v === 'light' || v === 'dark' || v === 'system' ? v : null;
   } catch {
-    return fallback;
+    return null;
   }
 }
 

@@ -19,7 +19,9 @@ const ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 
 export function Layout({ here, kiosk, defaultTheme, title, version, children }: { here: string; kiosk: boolean; defaultTheme?: Theme | undefined; title: string; version?: string | undefined; children: ReactNode }) {
   const queries = useQueryClient();
-  const [theme, setTheme] = useState<Theme>(() => loadTheme(defaultTheme ?? 'system'));
+  // The visitor's choice wins; until they make one, the configured default (which arrives late) applies.
+  const [chosen, setChosen] = useState<Theme | null>(() => loadTheme());
+  const theme: Theme = chosen ?? defaultTheme ?? 'system';
   const [logoutFailed, setLogoutFailed] = useState(false);
   useEffect(() => applyTheme(theme), [theme]);
   const Icon = ICON[theme];
@@ -45,7 +47,7 @@ export function Layout({ here, kiosk, defaultTheme, title, version, children }: 
     <div className={cn('mx-auto flex min-h-screen w-full flex-col gap-4 p-4 sm:p-6', kiosk ? 'max-w-[110rem] text-lg' : 'max-w-6xl')}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-6">
-          <a href="/" onClick={(e) => go(e, '/')} className="text-xl font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Harriman</a>
+          <a href={kiosk ? '/?kiosk=1' : '/'} onClick={(e) => go(e, kiosk ? '/?kiosk=1' : '/')} className="text-xl font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Harriman</a>
           {!kiosk && (
             <nav aria-label="Main" className="flex flex-wrap gap-1">
               {NAV.map((n) => (
@@ -59,7 +61,7 @@ export function Layout({ here, kiosk, defaultTheme, title, version, children }: 
         </div>
         {!kiosk && (
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => { const t = NEXT[theme]; setTheme(t); saveTheme(t); }} aria-label={`Theme: ${theme}. Switch theme`}
+            <button type="button" onClick={() => { const t = NEXT[theme]; setChosen(t); saveTheme(t); }} aria-label={`Theme: ${theme}. Switch theme`}
               className="rounded border border-[var(--border)] p-1.5 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"><Icon aria-hidden className="size-4" /></button>
             <button type="button" onClick={onLogout}
               className="rounded border border-[var(--border)] px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Log out</button>
