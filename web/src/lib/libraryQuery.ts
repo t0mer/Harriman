@@ -135,3 +135,18 @@ export function withFilters(p: URLSearchParams, f: Filters): URLSearchParams {
   for (const [k, v] of Object.entries(f)) q.set(k, v);
   return q;
 }
+
+/** A text search replaces the filtered list: `?q=` and, optionally, only films or only series. */
+export function searchFrom(p: URLSearchParams): { q: string; kind?: string } | undefined {
+  const q = (p.get('q') ?? '').trim();
+  if (!q) return undefined;
+  const kind = p.get('kind');
+  return { q, ...(kind === 'movie' || kind === 'series' ? { kind } : {}) };
+}
+
+/** What is sent to /api/search. */
+export function searchApiQuery(s: { q: string; kind?: string }): URLSearchParams {
+  const out = new URLSearchParams({ q: s.q });
+  if (s.kind) out.set('kind', s.kind);
+  return out;
+}

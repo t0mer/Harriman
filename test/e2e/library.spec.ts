@@ -262,8 +262,8 @@ test('remembers the last filters when you come back to the library, and Clear fo
   await stubImages(page);
   await signIn(page, '/library');
   await expect(page.getByTestId('tile')).toHaveCount(20);
-  await page.getByLabel('Kind').selectOption('movie');
-  await page.getByLabel('Sort').selectOption('title');
+  await page.getByRole('form', { name: 'Library filters' }).getByLabel('Kind').selectOption('movie');
+  await page.getByRole('form', { name: 'Library filters' }).getByLabel('Sort').selectOption('title');
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(page).toHaveURL(/kind=movie/);
 
@@ -271,16 +271,53 @@ test('remembers the last filters when you come back to the library, and Clear fo
   await expect(page).toHaveURL('/');
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await expect(page).toHaveURL(/kind=movie&sort=title|sort=title&kind=movie/); // put back, so the view is a shareable link again
-  await expect(page.getByLabel('Kind')).toHaveValue('movie');
+  await expect(page.getByRole('form', { name: 'Library filters' }).getByLabel('Kind')).toHaveValue('movie');
   await expect(page.getByTestId('tile')).toHaveCount(20);
 
   await page.reload(); // a reload of the filtered URL keeps it
-  await expect(page.getByLabel('Kind')).toHaveValue('movie');
+  await expect(page.getByRole('form', { name: 'Library filters' }).getByLabel('Kind')).toHaveValue('movie');
 
   await page.getByRole('link', { name: 'Clear' }).click();
   await expect(page).toHaveURL('/library');
   await page.getByRole('link', { name: 'Overview' }).click();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await expect(page).toHaveURL('/library');
-  await expect(page.getByLabel('Kind')).toHaveValue('');
+  await expect(page.getByRole('form', { name: 'Library filters' }).getByLabel('Kind')).toHaveValue('');
+});
+
+test('searching by title replaces the list with results, finds media-server titles, and clears back to the library', async ({ page }) => {
+  await stubImages(page);
+  const seen: string[] = [];
+  await page.route('**/api/search**', (route) => {
+    seen.push(new URL(route.request().url()).search);
+    const item = (title: string, extra: Record<string, unknown> = {}) => ({ kind: 'movie', title, year: 2001, ids: { imdb: 'tt0239395' }, presence: 'jellyfin_only', ...extra });
+    return route.fulfill({ json: { data: { items: [item('כלבים נגד חתולים'), item('Sample <b>Dogs</b>')], total: 2, offset: 0, hasMore: false }, fetchedAt: new Date().toISOString(), stale: false, degraded: [] } });
+  });
+  await signIn(page, '/library');
+  await expect(page.getByTestId('tile')).toHaveCount(20);
+  await page.getByRole('search').getByLabel('Search by title').fill('כלבים');
+  await page.getByRole('search').getByLabel('Kind').selectOption('movie');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/q=%D7%9B%D7%9C%D7%91%D7%99%D7%9D&kind=movie/);
+  await expect(page.getByTestId('tile')).toHaveCount(2);
+  await expect(page.getByTestId('tile').first()).toContainText('כלבים נגד חתולים');
+  await expect(page.getByTestId('tile').nth(1)).toContainText('Sample <b>Dogs</b>'); // text, never markup
+  await expect(page.getByText('2 results for')).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Library filters' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
+  expect(seen).toEqual(['?q=%D7%9B%D7%9C%D7%91%D7%99%D7%9D&kind=movie']);
+
+  await page.getByTestId('tile').first().getByRole('button').click(); // an id-less hit opens from what the search returned
+  await expect(page.getByRole('dialog', { name: 'Details' })).toContainText('כלבים נגד חתולים');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('link', { name: 'Clear search' }).click();
+  await expect(page).toHaveURL('/library');
+  await expect(page.getByTestId('tile')).toHaveCount(20);
+});
+
+test('a search with no hits says so', async ({ page }) => {
+  await page.route('**/api/search**', (route) => route.fulfill({ json: { data: { items: [], total: 0, offset: 0, hasMore: false }, fetchedAt: new Date().toISOString(), stale: false, degraded: [] } }));
+  await signIn(page, '/library?q=zzz');
+  await expect(page.getByText('No titles match “zzz”.')).toBeVisible();
 });

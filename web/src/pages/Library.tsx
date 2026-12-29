@@ -3,11 +3,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { DetailsData } from '../../../src/shared/library.ts';
 import type { PanelResponse } from '../../../src/shared/types.ts';
 import { LIBRARY_PAGE_SIZE, type LibraryItem } from '../../../src/shared/library.ts';
-import { useDetails, useLibrary, usePoster, useTitle } from '../data/hooks.ts';
+import { useDetails, useLibrary, usePoster, useSearch, useTitle } from '../data/hooks.ts';
 import { cn } from '../lib/cn.ts';
 import { imdbUrl } from '../lib/links.ts';
 import { formatBytes, formatClock } from '../lib/format.ts';
-import { apiQuery, clearSavedFilters, filtersFrom, isLookup, loadFilters, openTarget, saveFilters, withFilters, type Filters, withOffset, withOpen, type OpenTarget } from '../lib/libraryQuery.ts';
+import { apiQuery, clearSavedFilters, filtersFrom, isLookup, loadFilters, openTarget, saveFilters, withFilters, type Filters, searchApiQuery, searchFrom, withOffset, withOpen, type OpenTarget } from '../lib/libraryQuery.ts';
 import { navigate } from '../router.ts';
 import { T } from '../ui/Text.tsx';
 
@@ -42,13 +42,16 @@ export function LibraryPage() {
   const offset = Number(params.get('offset') ?? 0) || 0;
   const open = openTarget(params);
   // Arriving with no filters in the URL puts back the last ones applied; Clear forgets them.
-  const saved = Object.keys(filters).length === 0 && !open && offset === 0 ? loadFilters() : {};
+  const search = searchFrom(params);
+  const saved = Object.keys(filters).length === 0 && !open && offset === 0 && !search ? loadFilters() : {};
   const restoring = Object.keys(saved).length > 0;
   const savedKey = JSON.stringify(saved);
   useEffect(() => {
     if (restoring) navigate(here(withFilters(new URLSearchParams(location.search), JSON.parse(savedKey) as Filters)), true);
   }, [restoring, savedKey]);
-  const q = useLibrary(query, !restoring);
+  const library = useLibrary(query, !restoring && !search);
+  const found = useSearch(search ? searchApiQuery(search).toString() : '', Boolean(search));
+  const q = search ? found : library;
   const [local, setLocal] = useState<LibraryItem | undefined>();
 
   function onFilter(e: FormEvent<HTMLFormElement>) {
@@ -64,6 +67,18 @@ export function LibraryPage() {
     navigate(here(next)); // a new filter starts again from the first page
   }
 
+  function onSearch(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const next = new URLSearchParams();
+    const text = String(data.get('q') ?? '').trim();
+    if (text) next.set('q', text);
+    const kind = String(data.get('kind') ?? '');
+    if (text && kind) next.set('kind', kind);
+    if (params.get('kiosk')) next.set('kiosk', params.get('kiosk') as string);
+    navigate(here(next));
+  }
+
   const resp = q.data;
   const data = resp?.data;
   const tri = (name: string, label: string) => (
@@ -76,7 +91,19 @@ export function LibraryPage() {
 
   return (
     <>
-      <form onSubmit={onFilter} aria-label="Library filters" key={params.toString().replace(/&?(offset|open)=[^&]*/g, '')}
+      <form onSubmit={onSearch} role="search" aria-label="Search the library" key={`s:${search?.q ?? ''}:${search?.kind ?? ''}`}
+        className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
+        <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs">Search by title
+          <input name="q" type="search" maxLength={100} dir="auto" defaultValue={search?.q ?? ''} className={`${field} w-full`} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">Kind
+          <select name="kind" defaultValue={search?.kind ?? ''} className={field}><option value="">Any</option><option>movie</option><option>series</option></select>
+        </label>
+        <button type="submit" className="rounded bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">Search</button>
+        {search && <a href="/library" onClick={(e) => { e.preventDefault(); navigate(here(new URLSearchParams(params.get('kiosk') ? { kiosk: params.get('kiosk') as string } : {}))); }} className="px-1 py-1.5 text-sm underline">Clear search</a>}
+      </form>
+
+      {!search && <form onSubmit={onFilter} aria-label="Library filters" key={params.toString().replace(/&?(offset|open)=[^&]*/g, '')}
         className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
         <label className="flex flex-col gap-1 text-xs">Kind
           <select name="kind" defaultValue={filters.kind ?? ''} className={field}><option value="">Any</option>{KINDS.map((k) => <option key={k}>{k}</option>)}</select>
@@ -100,7 +127,7 @@ export function LibraryPage() {
         {Object.keys(filters).length > 0 && (
           <a href="/library" onClick={(e) => { e.preventDefault(); clearSavedFilters(); navigate('/library'); }} className="px-1 py-1.5 text-sm underline">Clear</a>
         )}
-      </form>
+      </form>}
 
       {q.isPending ? (
         <div aria-busy="true" data-state="loading" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
@@ -114,7 +141,7 @@ export function LibraryPage() {
           {resp?.stale || resp?.error ? <p className="text-xs text-[var(--warn)]">{resp.error ? 'Could not refresh. ' : ''}Showing data as of {formatClock(resp.fetchedAt)}.</p> : null}
           {resp && resp.degraded.length > 0 && <p className="rounded border border-[var(--warn)] px-3 py-2 text-sm text-[var(--warn)]">No answer from {resp.degraded.join(', ')}. This list may be incomplete.</p>}
           {data.items.length === 0 ? (
-            <p data-state={resp && resp.degraded.length > 0 ? 'outage' : 'empty'} className="text-[var(--muted)]">{resp && resp.degraded.length > 0 ? 'The library cannot be read right now.' : 'No titles match these filters.'}</p>
+            <p data-state={resp && resp.degraded.length > 0 ? 'outage' : 'empty'} className="text-[var(--muted)]">{resp && resp.degraded.length > 0 ? 'The library cannot be read right now.' : search ? `No titles match “${search.q}”.` : 'No titles match these filters.'}</p>
           ) : (
             <ul data-state="data" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
               {data.items.map((i, n) => {
@@ -140,13 +167,13 @@ export function LibraryPage() {
               })}
             </ul>
           )}
-          <nav aria-label="Pages" className="flex items-center justify-between text-sm">
+          {search ? <p className="text-sm text-[var(--muted)]">{data.items.length} {data.items.length === 1 ? 'result' : 'results'} for <T>{search.q}</T></p> : <nav aria-label="Pages" className="flex items-center justify-between text-sm">
             <span className="text-[var(--muted)]">{data.total === 0 ? '' : `${data.offset + 1}–${data.offset + data.items.length} of ${data.total}`}</span>
             <span className="flex gap-2">
               <PageLink to={offset > 0 ? here(withOffset(params, Math.max(0, offset - LIBRARY_PAGE_SIZE))) : undefined}>Previous</PageLink>
               <PageLink to={data.hasMore ? here(withOffset(params, offset + LIBRARY_PAGE_SIZE)) : undefined}>Next</PageLink>
             </span>
-          </nav>
+          </nav>}
         </section>
       )}
       {open && <DetailsDialog target={open} onClose={() => navigate(here(withOpen(params, undefined)), true)} />}

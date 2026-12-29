@@ -27,6 +27,16 @@ export const useLibrary = (query: string, enabled = true): UseQueryResult<PanelR
     placeholderData: (prev) => prev, // keep the old page visible while the next one loads
   });
 
+export const useSearch = (query: string, enabled: boolean): UseQueryResult<PanelResponse<LibraryData>> =>
+  useQuery({
+    queryKey: ['search', query],
+    queryFn: () => apiGet<PanelResponse<LibraryData>>(`/api/search?${query}`, true),
+    staleTime: 60_000,
+    enabled,
+    retry: false,
+    placeholderData: (prev) => prev,
+  });
+
 export const useDetails = (serviceId: string | undefined, id: string | undefined): UseQueryResult<PanelResponse<DetailsData>> =>
   useQuery({
     queryKey: ['details', serviceId, id],

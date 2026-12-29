@@ -134,7 +134,7 @@ Sign in, then:
 | Page | Shows |
 |---|---|
 | **Overview** (`/`) | Now playing, downloads, what is coming up, recent activity and requests, then three charts (disk space per mount, the download queue by state with overall progress, and releases per day for the next two weeks), and last the status strip with any health warnings. |
-| **Library** (`/library`) | Poster grid, 20 per page. Filters: kind, monitored, has file, watched, genre, year, minimum rating and sort. Filters, page and the open title are all in the URL, so any view is a shareable link. There is no title search, because arr-mcp has no title filter. |
+| **Library** (`/library`) | Poster grid, 20 per page. Filters: kind, monitored, has file, watched, genre, year, minimum rating and sort. Filters, page and the open title are all in the URL, so any view is a shareable link. The last filters you applied are remembered in the browser and put back when you return; **Clear** forgets them. A search box finds a title by name across the arrs and the media server (arr-mcp's `search_media`, up to 40 results, no paging); it replaces the filters while a search is shown. Titles only the media server holds open from what arr-mcp reports about them, and the details card links to IMDb where the title has an IMDb id. |
 | **Calendar** (`/calendar`) | An agenda grouped by day. A date without a time stays on that calendar day. |
 | **Gaps** (`/gaps`) | Missing titles, titles below their quality cutoff, and missing subtitles. |
 | **System** (`/system`) | The services, with their state, latency, version and any error detail. Disk space is a chart on the Overview, and health warnings are in its status strip. |
@@ -155,6 +155,8 @@ The web app is the only intended client, but the API is plain JSON. All routes e
 | `GET /api/meta` | `{ version, theme, panels, services }`: the panels that can be shown and the configured service ids (taken from arr-mcp's health; empty while arr-mcp has never answered). |
 | `GET /api/panels/:id` | One panel. See below. Unknown ids are `404`. |
 | `GET /api/library` | One library page, `?kind=&monitored=&has_file=&watched=&genre=&year=&min_rating=&sort=&offset=`. Anything unknown, repeated or out of range is `400`. The page size is fixed at 20. |
+| `GET /api/search` | `?q=&kind=` finds titles by name: `q` is 1 to 100 characters, `kind` is `movie` or `series`. Anything else is `400`. Answers are cached for 4 minutes. |
+| `GET /api/poster`, `GET /api/title` | Look a poster up, or open a title the media server holds, by `kind`, `title`, `year` and a TMDB or TVDB id. |
 | `GET /api/details/:service/:id` | One title. `service` is URL-encoded and may be an instance id (`radarr%2Fhd`). |
 
 Panel and library responses share one shape:
