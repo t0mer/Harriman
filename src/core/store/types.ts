@@ -18,7 +18,13 @@ export interface SessionStore {
 
 export type ThrottleVerdict = { allowed: true } | { allowed: false; retryAfter: number };
 
+/**
+ * Login attempt limiter. `attempt` must be atomic (decide and record in one step), so a
+ * concurrent burst cannot all pass a check before any failure is counted. Every allowed
+ * attempt is recorded up front; a successful login gives its slot back with `release`.
+ * Implementations: single synchronous section (memory) or one Durable Object call.
+ */
 export interface LoginThrottle {
-  check(ip: string, now: number): Promise<ThrottleVerdict>;
-  recordFailure(ip: string, now: number): Promise<void>;
+  attempt(key: string, now: number): Promise<ThrottleVerdict>;
+  release(key: string, now: number): Promise<void>;
 }

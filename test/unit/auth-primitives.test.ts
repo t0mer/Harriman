@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { credentialTag, verifyCredentials, type Credentials } from '../../src/core/auth/credentials.ts';
 import { randomToken, sha256Hex, timingSafeEqual } from '../../src/core/auth/crypto.ts';
 import { createSessionService } from '../../src/core/auth/session.ts';
-import { GLOBAL_MAX, PER_IP_MAX, throttleDecision } from '../../src/core/auth/throttle.ts';
+import { GLOBAL_MAX, PER_IP_MAX, throttleDecision, throttleKey } from '../../src/core/auth/throttle.ts';
 import { MAX_SESSIONS } from '../../src/core/store/types.ts';
 import { MemoryLoginThrottle, MemorySessionStore } from '../../src/platform/node/memoryStore.ts';
 
@@ -98,11 +98,35 @@ describe('throttle', () => {
     expect(throttleDecision([], all, T0 + 1000)).toEqual({ allowed: false, retryAfter: 59 });
     expect(throttleDecision([], all, T0 + 60_000)).toEqual({ allowed: true });
   });
-  it('memory implementation counts per IP and globally', async () => {
+  it('memory implementation reserves atomically, so a concurrent burst cannot exceed the limit', async () => {
     const t = new MemoryLoginThrottle();
-    for (let i = 0; i < PER_IP_MAX; i++) await t.recordFailure('1.1.1.1', T0 + i);
-    expect((await t.check('1.1.1.1', T0 + 10)).allowed).toBe(false);
-    expect((await t.check('2.2.2.2', T0 + 10)).allowed).toBe(true);
-    expect((await t.check('1.1.1.1', T0 + 16 * 60_000)).allowed).toBe(true);
+    const results = await Promise.all(Array.from({ length: 20 }, () => t.attempt('1.1.1.1', T0)));
+    expect(results.filter((r) => r.allowed)).toHaveLength(PER_IP_MAX);
+    expect((await t.attempt('2.2.2.2', T0 + 10)).allowed).toBe(true);
+    expect((await t.attempt('1.1.1.1', T0 + 16 * 60_000)).allowed).toBe(true);
+  });
+  it('release gives the slot back after a successful login', async () => {
+    const t = new MemoryLoginThrottle();
+    for (let i = 0; i < 20; i++) {
+      expect((await t.attempt('1.1.1.1', T0)).allowed).toBe(true);
+      await t.release('1.1.1.1', T0);
+    }
+  });
+});
+
+describe('throttleKey', () => {
+  it('leaves IPv4 alone and unwraps IPv4-mapped IPv6', () => {
+    expect(throttleKey('203.0.113.7')).toBe('203.0.113.7');
+    expect(throttleKey('::ffff:203.0.113.7')).toBe('203.0.113.7');
+  });
+  it('collapses an IPv6 address to its /64', () => {
+    const a = throttleKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd');
+    expect(a).toBe('2001:db8:1:2::/64');
+    expect(throttleKey('2001:DB8:1:2::1')).toBe(a);
+    expect(throttleKey('2001:db8:1:3::1')).not.toBe(a);
+    expect(throttleKey('::1')).toBe('0:0:0:0::/64');
+  });
+  it('passes through anything unrecognised', () => {
+    expect(throttleKey('unknown')).toBe('unknown');
   });
 });

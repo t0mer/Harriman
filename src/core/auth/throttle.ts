@@ -23,3 +23,21 @@ export function throttleDecision(ipFailures: number[], allFailures: number[], no
   );
   return retryAfter > 0 ? { allowed: false, retryAfter } : { allowed: true };
 }
+
+/**
+ * Throttle key for a client address: IPv4-mapped IPv6 is unwrapped, and IPv6 collapses to its
+ * /64, so one host cannot dodge the limit by rotating addresses inside its own prefix.
+ */
+export function throttleKey(addr: string): string {
+  const a = addr.trim().toLowerCase();
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(a);
+  if (mapped) return mapped[1] as string;
+  if (!a.includes(':') || !/^[0-9a-f:.]+$/.test(a)) return a;
+  const [head = '', tail] = a.split('::') as [string, string?];
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  const prefix = groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '') || '0');
+  while (prefix.length < 4) prefix.push('0');
+  return `${prefix.join(':')}::/64`;
+}

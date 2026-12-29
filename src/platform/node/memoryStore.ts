@@ -1,5 +1,5 @@
 import { throttleDecision, PER_IP_WINDOW_MS } from '../../core/auth/throttle.ts';
-import { MAX_SESSIONS, type LoginThrottle, type SessionRecord, type SessionStore } from '../../core/store/types.ts';
+import { MAX_SESSIONS, type LoginThrottle, type SessionRecord, type SessionStore, type ThrottleVerdict } from '../../core/store/types.ts';
 
 export class MemorySessionStore implements SessionStore {
   private readonly sessions = new Map<string, SessionRecord>();
@@ -23,26 +23,34 @@ export class MemorySessionStore implements SessionStore {
 }
 
 export class MemoryLoginThrottle implements LoginThrottle {
-  private readonly byIp = new Map<string, number[]>();
+  private readonly byKey = new Map<string, number[]>();
   private all: number[] = [];
 
   private prune(now: number): void {
     const cutoff = now - PER_IP_WINDOW_MS;
     this.all = this.all.filter((t) => t > cutoff);
-    for (const [ip, times] of this.byIp) {
+    for (const [k, times] of this.byKey) {
       const live = times.filter((t) => t > cutoff);
-      if (live.length) this.byIp.set(ip, live);
-      else this.byIp.delete(ip);
+      if (live.length) this.byKey.set(k, live);
+      else this.byKey.delete(k);
     }
   }
-  check(ip: string, now: number) {
+  // Both methods run to completion synchronously, so there is no await between decide and record.
+  attempt(key: string, now: number): Promise<ThrottleVerdict> {
     this.prune(now);
-    return Promise.resolve(throttleDecision(this.byIp.get(ip) ?? [], this.all, now));
+    const verdict = throttleDecision(this.byKey.get(key) ?? [], this.all, now);
+    if (verdict.allowed) {
+      this.byKey.set(key, [...(this.byKey.get(key) ?? []), now]);
+      this.all.push(now);
+    }
+    return Promise.resolve(verdict);
   }
-  recordFailure(ip: string, now: number): Promise<void> {
-    this.prune(now);
-    this.byIp.set(ip, [...(this.byIp.get(ip) ?? []), now]);
-    this.all.push(now);
+  release(key: string, now: number): Promise<void> {
+    const own = this.byKey.get(key);
+    const i = own?.lastIndexOf(now) ?? -1;
+    if (own && i >= 0) own.splice(i, 1);
+    const j = this.all.lastIndexOf(now);
+    if (j >= 0) this.all.splice(j, 1);
     return Promise.resolve();
   }
 }
