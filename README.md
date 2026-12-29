@@ -2,7 +2,7 @@
 
 A read-only dashboard for a self-hosted media stack, built on top of [arr-mcp](https://github.com/t0mer/arr-mcp). It talks to arr-mcp only, never to Radarr, Plex or any other service directly, and it ships as a Docker image and as a Cloudflare Worker from one codebase. Named after Walter Harriman, the Stargate Command technician who watches the console and announces what comes through the gate.
 
-> **Status: early development (milestone M1).** Login, sessions and security headers are in place. The dashboard panels (health, downloads, calendar, library and so on) arrive in later milestones, so after signing in you currently see only a placeholder page.
+> **Status: early development (milestone M2).** Login, sessions, security headers and the arr-mcp connection are in place, and the API serves the `health` panel. The remaining panels and the dashboard pages arrive in later milestones, so after signing in you currently see only a placeholder page.
 
 | Light | Dark |
 |---|---|
@@ -14,6 +14,8 @@ A read-only dashboard for a self-hosted media stack, built on top of [arr-mcp](h
 - One account, set by configuration. Sessions are random 256-bit ids stored server-side as a hash, with absolute expiry. Changing the username, password or arr-mcp token ends every session.
 - Login throttling: 5 failed attempts per client address in 15 minutes, and 30 per minute overall.
 - Security headers (strict CSP, `nosniff`, no referrer) on every response, and cross-site request protection on the API.
+- Talks to arr-mcp only, over MCP, as a plain API (there is no LLM). It uses a read-tier token, only the eleven read tools (enforced in code as well), follows no redirects, and shows a clear message for each failure kind.
+- Service text from arr-mcp is unfenced on the server and is always rendered as text in the browser.
 - Light and dark themes that follow the system setting.
 
 ## Requirements
@@ -51,6 +53,8 @@ Parsed once at startup. An invalid value fails with a message naming the variabl
 |---|---|---|
 | `ARR_MCP_URL` | required | Full arr-mcp URL including `/mcp`. Must be `http` or `https`. |
 | `ARR_MCP_TOKEN` | required, secret | Read-tier arr-mcp token. |
+| `ARR_MCP_TIMEOUT_MS` | `30000` | Per arr-mcp call, 1000 to 120000. |
+| `ARR_MCP_ACCESS_CLIENT_ID`, `ARR_MCP_ACCESS_CLIENT_SECRET` | none, secret | Cloudflare Access service token, when arr-mcp is behind Access. Set both or neither. Sent as `CF-Access-Client-Id` / `CF-Access-Client-Secret` on every arr-mcp request. |
 | `HARRIMAN_USERNAME` | required | Dashboard username, 1 to 64 characters. |
 | `HARRIMAN_PASSWORD` | required, secret | Dashboard password, at least 12 characters. No default and none is generated. |
 | `SESSION_DAYS` | `30` | Session lifetime, 1 to 90 days. |
@@ -60,7 +64,7 @@ Parsed once at startup. An invalid value fails with a message naming the variabl
 | `PORT` | `8080` | Docker only. |
 | `LOG_LEVEL` | `info` | Accepted and validated, not applied yet. |
 | `HARRIMAN_VERSION` | `dev` | Shown after login. The image sets it from the build argument `VERSION`. |
-| `ARR_MCP_TOKEN_FILE`, `HARRIMAN_PASSWORD_FILE` | none | Docker only. Read the secret from a file (Docker/Kubernetes secrets). Setting both the variable and its `_FILE` form is an error. |
+| `<NAME>_FILE` for `ARR_MCP_TOKEN`, `HARRIMAN_PASSWORD`, `ARR_MCP_ACCESS_CLIENT_ID`, `ARR_MCP_ACCESS_CLIENT_SECRET` | none | Docker only. Read the secret from a file (Docker/Kubernetes secrets). Setting both the variable and its `_FILE` form is an error. |
 
 ## API
 
@@ -71,9 +75,23 @@ All routes except `/healthz` and `POST /api/login` need a session cookie and ans
 | `GET /healthz` | Liveness. Returns `ok` only. Open. |
 | `POST /api/login` | JSON `{ "username", "password" }`. `204` and a session cookie, `401`, or `429` with `Retry-After`. |
 | `POST /api/logout` | Deletes the server-side session. `204`. |
-| `GET /api/meta` | Version, theme, visible panels and configured services (panels and services are empty until a later milestone). |
+| `GET /api/meta` | Version, theme, the panels that can be shown and the configured service ids (taken from arr-mcp's health; empty while arr-mcp is unreachable). |
+| `GET /api/panels/:id` | One panel as `{ data, fetchedAt, stale, degraded, error? }`. Only `health` exists so far. `502` with an `error` of kind `arr_mcp_unreachable`, `arr_mcp_auth`, `arr_mcp_forbidden`, `timeout`, `tool_error` or `bad_response` when arr-mcp cannot be used. Unknown ids are `404`. |
 
 `POST` requests must be `application/json`, at most 4 KB, and carry an `Origin` whose host matches the request host.
+
+## Troubleshooting
+
+When a panel cannot be loaded the API answers `502` with one of these error kinds:
+
+| Kind | Meaning and what to check |
+|---|---|
+| `arr_mcp_unreachable` | arr-mcp did not answer. Check `ARR_MCP_URL`, that arr-mcp is running, and (Docker) that both containers share a network. |
+| `arr_mcp_auth` | `401`. Check `ARR_MCP_TOKEN`: it must be a valid **read-tier** token. |
+| `arr_mcp_forbidden` | `403`. Add the host in `ARR_MCP_URL` to arr-mcp's `auth.allowed_hosts`, or check the Cloudflare Access service token and policy. A Cloudflare Access login page or redirect is reported here too. |
+| `timeout` | arr-mcp did not answer in time. Raise `ARR_MCP_TIMEOUT_MS` or check arr-mcp. |
+| `tool_error` | arr-mcp reported an error for the call. |
+| `bad_response` | The response was not understood, or arr-mcp redirected (redirects are never followed). |
 
 ## Security notes
 
@@ -90,13 +108,15 @@ All routes except `/healthz` and `POST /api/login` need a session cookie and ans
 ```bash
 npm ci
 npm run lint && npm run typecheck
-npm test                 # unit tests on Node and in workerd (the Worker project needs `npm run build:web` first)
+npm test                 # unit, contract and workerd tests (needs `npm run build:web` first, and Docker for the contract tests)
 npm run test:e2e         # Playwright login smoke tests (needs `npx playwright install chromium`)
 npm run build:web        # web app -> dist/web
 npm run dev:web          # Vite dev server, proxies /api to localhost:8080
 PORT=8080 ARR_MCP_URL=... ARR_MCP_TOKEN=... HARRIMAN_USERNAME=... HARRIMAN_PASSWORD=... npm run dev:node
 npm run dev:worker       # wrangler dev (put the same variables in .dev.vars)
 ```
+
+The contract tests start a real arr-mcp container (`ghcr.io/bardesss/arr-mcp`, pinned) against a stub Radarr with invented data. They never read `.env` and never contact a real media stack.
 
 Layout: `src/core` is platform-neutral (no `node:*` or `cloudflare:*` imports, enforced by ESLint), `src/platform/node` and `src/platform/worker` are the two entry points, and `web/` is the React app.
 
