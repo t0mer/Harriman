@@ -12,7 +12,9 @@ interface Env {
   [key: string]: unknown;
 }
 
-const log = (event: Record<string, unknown>) => console.log(JSON.stringify(event));
+import { createLogger } from '../../core/log.ts';
+
+const errorLog = createLogger('error', console.log);
 
 // Built lazily on the first request: no work at module scope.
 let app: Hono | undefined;
@@ -24,9 +26,10 @@ function build(env: Env): Hono {
   try {
     config = parseConfig(vars);
   } catch (err) {
-    log({ level: 'error', msg: (err as Error).message });
+    errorLog({ level: 'error', msg: (err as Error).message });
     return createFailClosedApp();
   }
+  const log = createLogger(config.LOG_LEVEL, console.log);
   // One Durable Object instance, addressed by a fixed name. Wrapped so `this` is never lost.
   const stub = () => env.STACK.getByName('stack');
   const sessions: SessionStore = {

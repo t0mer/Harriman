@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { parseConfig } from '../../core/config.ts';
 import { createDataApp } from '../../core/data.ts';
+import { createLogger } from '../../core/log.ts';
 import { gatewayFromConfig } from '../../core/mcp/gateway.ts';
 import { createRefresher } from '../../core/store/refresh.ts';
 import { SqliteSnapshotStore } from './sqliteSnapshotStore.ts';
@@ -73,7 +74,7 @@ export class StackObject extends DurableObject {
     if (!this.data) {
       const config = parseConfig(this.vars);
       const version = this.vars['HARRIMAN_VERSION'] ?? 'dev';
-      const log = (event: Record<string, unknown>) => console.log(JSON.stringify(event));
+      const log = createLogger(config.LOG_LEVEL, console.log);
       this.data = createDataApp({
         config,
         gateway: gatewayFromConfig(config, version),

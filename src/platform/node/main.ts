@@ -10,7 +10,10 @@ import { resolveEnv } from './env.ts';
 import { createRefresher } from '../../core/store/refresh.ts';
 import { MemorySnapshotStore, MemoryLoginThrottle, MemorySessionStore } from './memoryStore.ts';
 
-const log = (event: Record<string, unknown>) => console.log(JSON.stringify(event));
+import { createLogger } from '../../core/log.ts';
+
+// Until the configuration is read, everything at error level is written.
+let log = createLogger('error', console.log);
 
 let config;
 try {
@@ -20,6 +23,8 @@ try {
   log({ level: 'error', msg: (err as Error).message });
   process.exit(1);
 }
+
+log = createLogger(config.LOG_LEVEL, console.log);
 
 // Static app shell. Hono's middleware chain adds the security headers; unknown paths fall back to the SPA.
 const files = serveStatic({ root: './public' });
