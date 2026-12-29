@@ -67,10 +67,10 @@ export function panelsSuite(t: PanelsTarget): void {
   });
 
   it('a panel never fetched while arr-mcp is down answers 502 with a safe arr_mcp_unreachable error', async () => {
-    // Library has no snapshot yet in this suite's cache, so this one must reach arr-mcp.
+    // The queue was never fetched in this suite, so there is no snapshot and arr-mcp must be reached.
     const res = await get('/api/panels/queue');
-    expect([404, 502]).toContain(res.status);
-    if (res.status === 502) {
+    expect(res.status).toBe(502);
+    {
       const body = (await res.json()) as { data: unknown; error: { kind: string; message: string } };
       expect(body.data).toBeNull();
       expect(body.error.kind).toBe('arr_mcp_unreachable');
