@@ -1,9 +1,19 @@
 export class LoginRequired extends Error {}
 
-export async function apiGet<T>(path: string): Promise<T> {
+export class ApiError extends Error {
+  constructor(public readonly status: number) {
+    super(`Request failed (${status})`);
+  }
+}
+
+/**
+ * `bodyOnError`: a panel that has no data answers 502 with a JSON body that says why. That body
+ * is the answer, not a failure, so it is returned instead of thrown.
+ */
+export async function apiGet<T>(path: string, bodyOnError = false): Promise<T> {
   const res = await fetch(path, { headers: { accept: 'application/json' } });
   if (res.status === 401) throw new LoginRequired();
-  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  if (!res.ok && !(bodyOnError && res.status === 502)) throw new ApiError(res.status);
   return (await res.json()) as T;
 }
 
