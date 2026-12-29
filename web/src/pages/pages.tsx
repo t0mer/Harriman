@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CalendarChart, DiskChart, QueueChart } from '../ui/charts.tsx';
+import { CalendarChart, DiskChart, GapsChart, QueueChart, RequestsChart } from '../ui/charts.tsx';
 import { useMeta } from '../data/hooks.ts';
 import type { PanelId } from '../../../src/shared/types.ts';
 import { Agenda, Downloads, Missing, NextUp, NowPlaying, RecentActivity, Requests, Services, StatusStrip, Subtitles, Upcoming, Upgradable } from '../ui/panels.tsx';
@@ -28,6 +28,8 @@ export function Overview() {
             <DiskChart />
             {show('queue') && <QueueChart />}
             {show('calendar') && <CalendarChart />}
+            {show('requests') && <RequestsChart />}
+            {show('missing') && <GapsChart showUpgradable={show('upgradable')} />}
           </Grid>
           <Grid>
             {show('history') && <RecentActivity />}

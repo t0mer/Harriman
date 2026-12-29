@@ -1,8 +1,8 @@
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
-import type { CalendarRow, ListData, QueueRow } from '../../../src/shared/rows.ts';
+import type { CalendarRow, ListData, QueueRow, RequestRow, WantedRow } from '../../../src/shared/rows.ts';
 import type { HealthData } from '../../../src/shared/types.ts';
 import { usePanel } from '../data/hooks.ts';
-import { calendarBuckets, diskUsage, queueSummary, type DiskLevel, type QueueGroupKey } from '../lib/chartData.ts';
+import { calendarBuckets, diskUsage, gapsByService, queueSummary, requestsByStatus, type DiskLevel, type QueueGroupKey, type RequestStatusKey } from '../lib/chartData.ts';
 import { calendarDay, formatBytes } from '../lib/format.ts';
 import { cn } from '../lib/cn.ts';
 import { useToday } from '../lib/useToday.ts';
@@ -149,6 +149,74 @@ export function CalendarChart() {
           </div>
         );
       }}
+    </Panel>
+  );
+}
+
+const REQUEST_FILL: Record<RequestStatusKey, string> = {
+  pending: 'fill-[var(--warn)]', approved: 'fill-[var(--accent)]', declined: 'fill-[var(--muted)]',
+  failed: 'fill-[var(--danger)]', completed: 'fill-[var(--ok)]', unknown: 'fill-[var(--border)]',
+};
+const REQUEST_SWATCH: Record<RequestStatusKey, string> = {
+  pending: 'bg-[var(--warn)]', approved: 'bg-[var(--accent)]', declined: 'bg-[var(--muted)]',
+  failed: 'bg-[var(--danger)]', completed: 'bg-[var(--ok)]', unknown: 'bg-[var(--border)]',
+};
+
+export function RequestsChart() {
+  const q = usePanel<ListData<RequestRow>>('requests');
+  return (
+    <Panel title="Requests by status" query={q} isEmpty={(d) => d.items.length === 0} emptyText="No requests.">
+      {(d) => {
+        const s = requestsByStatus(d.items);
+        let x = 0;
+        return (
+          <div className="flex flex-col gap-3">
+            <svg role="img" aria-label={`Requests by status: ${s.groups.map((g) => `${g.count} ${g.label.toLowerCase()}`).join(', ')}`} viewBox={`0 0 ${s.total} 1`} preserveAspectRatio="none" className="h-3 w-full">
+              {s.groups.map((g) => {
+                const rect = <rect key={g.key} x={x} width={g.count} height="1" className={REQUEST_FILL[g.key]} />;
+                x += g.count;
+                return rect;
+              })}
+            </svg>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {s.groups.map((g) => (
+                <li key={g.key} className="flex items-center gap-1.5"><span aria-hidden className={cn('inline-block size-2.5 rounded-sm', REQUEST_SWATCH[g.key])} />{g.label} <strong>{g.count}</strong></li>
+              ))}
+            </ul>
+            {d.total > d.items.length && <span className="text-xs text-[var(--muted)]">Counting the latest {d.items.length} of {d.total} requests.</span>}
+          </div>
+        );
+      }}
+    </Panel>
+  );
+}
+
+export function GapsChart({ showUpgradable }: { showUpgradable: boolean }) {
+  const missing = usePanel<ListData<WantedRow>>('missing');
+  const upgradable = usePanel<ListData<WantedRow>>('upgradable', showUpgradable);
+  const g = gapsByService(missing.data?.data?.counts, upgradable.data?.data?.counts);
+  // One panel from two answers: it is as loaded, stale or failed as the first one.
+  return (
+    <Panel title="Gaps by service" query={missing} isEmpty={() => g.rows.length === 0} emptyText="Nothing is missing and nothing needs an upgrade.">
+      {() => (
+        <div className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-2">
+            {g.rows.map((r) => (
+              <li key={r.service} className="flex flex-col gap-0.5">
+                <span className="flex items-baseline justify-between gap-2 text-sm"><T className="min-w-0 break-words font-medium">{r.service}</T><span className="shrink-0 text-xs text-[var(--muted)]">{r.missing} missing · {r.upgradable} upgradable</span></span>
+                <svg role="img" aria-label={`${r.service}: ${r.missing} missing, ${r.upgradable} upgradable`} viewBox="0 0 100 7" preserveAspectRatio="none" className="h-3 w-full">
+                  <rect width={(r.missing / g.max) * 100} height="3" className="fill-[var(--warn)]" />
+                  <rect y="4" width={(r.upgradable / g.max) * 100} height="3" className="fill-[var(--accent)]" />
+                </svg>
+              </li>
+            ))}
+          </ul>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm bg-[var(--warn)]" />Missing <strong>{g.missing}</strong></li>
+            <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm bg-[var(--accent)]" />Upgradable <strong>{g.upgradable}</strong></li>
+          </ul>
+        </div>
+      )}
     </Panel>
   );
 }

@@ -165,3 +165,26 @@ test('overview order: top panels, then the three charts, then recent activity, t
     expect(idx(a)).toBeLessThan(idx(b));
   }
 });
+
+test('overview gaps chart shows missing and upgradable per service; the requests chart only exists with Seerr', async ({ page }) => {
+  await signIn(page);
+  const gaps = page.getByRole('region', { name: 'Gaps by service' });
+  await expect(gaps.getByRole('img').first()).toHaveAttribute('aria-label', /radarr.*: \d+ missing, \d+ upgradable/);
+  await expect(gaps).toContainText('Missing');
+  await expect(gaps).toContainText('Upgradable');
+  await expect(page.getByRole('region', { name: 'Requests by status' })).toHaveCount(0); // the fixture stack has no Seerr
+});
+
+test('requests chart counts requests by status and says when it only counted the latest ones', async ({ page }) => {
+  await page.route('**/api/meta', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { panels: string[] };
+    await route.fulfill({ response: res, json: { ...body, panels: [...new Set([...body.panels, 'requests'])] } });
+  });
+  const row = (status: string, id: number) => ({ service: 'seerr', id: String(id), status, mediaType: 'movie', requestedBy: 'alice' });
+  await page.route('**/api/panels/requests', (route) => route.fulfill({ json: { data: { items: [row('pending', 1), row('pending', 2), row('completed', 3), row('failed', 4)], total: 9, hasMore: true }, fetchedAt: new Date().toISOString(), stale: false, degraded: [] } }));
+  await signIn(page);
+  const chart = page.getByRole('region', { name: 'Requests by status' });
+  await expect(chart.getByRole('img')).toHaveAttribute('aria-label', 'Requests by status: 2 pending, 1 failed, 1 completed');
+  await expect(chart).toContainText('Counting the latest 4 of 9 requests.');
+});
