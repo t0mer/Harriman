@@ -1,3 +1,5 @@
+# Harriman needs to reach arr-mcp. Put both containers on one Docker network so that
+# http://arr-mcp:6060 resolves (e.g. `networks: [media]` on both, or one compose project).
 services:
   harriman:
     image: techblog/harriman:latest
@@ -6,6 +8,10 @@ services:
       - "8080:8080"
     environment:
       ARR_MCP_URL: http://arr-mcp:6060/mcp
+      ARR_MCP_TOKEN: ${ARR_MCP_TOKEN}          # a read-tier arr-mcp token
+      HARRIMAN_USERNAME: ${HARRIMAN_USERNAME}
+      HARRIMAN_PASSWORD: ${HARRIMAN_PASSWORD}  # at least 12 characters
+      COOKIE_SECURE: "false"                   # "true" when served over HTTPS
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
