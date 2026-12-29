@@ -101,9 +101,11 @@ describe('library and details routes', () => {
   it('answer 400 for bad input without calling arr-mcp', async () => {
     let calls = 0;
     const get = await signedIn({ gateway: gateway(async () => { calls++; return { data: {} }; }) });
-    for (const p of ['/api/library?kind=x', '/api/library?title=a', '/api/details/Radarr/1', '/api/details/radarr/%2E%2E']) {
+    for (const p of ['/api/library?kind=x', '/api/library?title=a', '/api/details/Radarr/1']) {
       expect((await get(p)).status, p).toBe(400);
     }
+    // The URL parser collapses %2E%2E into `..`, so this never matches a route at all.
+    expect((await get('/api/details/radarr/%2E%2E')).status).toBe(404);
     expect(calls).toBe(0);
   });
   it('the same library query is fetched once, then served from the cache', async () => {
