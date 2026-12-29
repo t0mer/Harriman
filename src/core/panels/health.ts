@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { parseEnvelope } from '../mcp/envelope.ts';
 import type { HealthData } from '../../shared/types.ts';
+import { PANEL_TTL_MS } from '../../shared/ttl.ts';
 import type { PanelDef } from './types.ts';
 
 const serviceRow = z.object({
@@ -35,7 +36,7 @@ function rows<T>(raw: unknown, schema: z.ZodType<T>, onDrop: (r: string) => void
 export const healthPanel: PanelDef<HealthData> = {
   id: 'health',
   tool: 'get_stack_health',
-  ttlMs: 60_000,
+  ttlMs: PANEL_TTL_MS.health,
   needs: 'always',
   args: () => ({}),
   map(raw, onDrop) {
