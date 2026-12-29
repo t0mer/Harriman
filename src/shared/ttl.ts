@@ -16,3 +16,11 @@ export const PANEL_TTL_MS: Readonly<Record<PanelId, number>> = {
   indexers: 5 * MIN,
   subtitles: 30 * MIN,
 };
+
+/**
+ * Library pages. arr-mcp keeps its joined library for five minutes and rebuilds it (about ten
+ * seconds on a large library) on the first read after that. Staying just under that, while a
+ * browser is on the Library page, keeps every later query fast. Nothing is fetched when no
+ * browser is open.
+ */
+export const LIBRARY_TTL_MS = 4 * MIN;

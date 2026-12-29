@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './data/client.ts';
-import { useMeta } from './data/hooks.ts';
+import { useMeta, usePrefetchLibrary } from './data/hooks.ts';
 import { Login } from './Login.tsx';
 import { LibraryPage } from './pages/Library.tsx';
 import { CalendarPage, GapsPage, Overview, SystemPage } from './pages/pages.tsx';
@@ -18,6 +18,7 @@ function Shell({ here }: { here: string }) {
   const meta = useMeta();
   const kiosk = new URLSearchParams(location.search).get('kiosk') === '1';
   const Page = PAGES[here.split('?')[0] ?? '/'];
+  usePrefetchLibrary(here.startsWith('/library'));
   return (
     <Layout here={here} kiosk={kiosk} defaultTheme={meta.data?.theme} version={meta.data?.version} title={TITLES[here.split('?')[0] ?? '/'] ?? 'Not found'}>
       {Page ? <Page /> : <p className="text-[var(--muted)]">Page not found.</p>}
