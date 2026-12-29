@@ -34,7 +34,9 @@ export type HealthData = {
   scans: { service: string; lastCompleted?: string; running?: boolean }[];
 };
 
-export type PanelId = 'health';
+export type PanelId =
+  | 'health' | 'queue' | 'playing' | 'next-up' | 'calendar' | 'requests'
+  | 'history' | 'missing' | 'upgradable' | 'indexers' | 'subtitles';
 
 export type Meta = {
   version: string;

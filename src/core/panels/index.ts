@@ -2,11 +2,16 @@ import { MESSAGES, McpCallError } from '../mcp/errors.ts';
 import type { Gateway } from '../mcp/gateway.ts';
 import type { HealthData, PanelId, PanelResponse } from '../../shared/types.ts';
 import { healthPanel } from './health.ts';
+import { calendarPanel, historyPanel, indexersPanel, missingPanel, nextUpPanel, playingPanel, queuePanel, requestsPanel, subtitlesPanel, upgradablePanel } from './lists.ts';
 import { createRefresher, type Fetcher } from '../store/refresh.ts';
 import { serviceType, type PanelDef } from './types.ts';
 
 // Library and details are served by their own routes, not this registry.
-export const PANELS: Readonly<Record<PanelId, PanelDef<never>>> = { health: healthPanel } as never;
+export const PANELS = {
+  health: healthPanel, queue: queuePanel, playing: playingPanel, 'next-up': nextUpPanel, calendar: calendarPanel,
+  requests: requestsPanel, history: historyPanel, missing: missingPanel, upgradable: upgradablePanel,
+  indexers: indexersPanel, subtitles: subtitlesPanel,
+} as unknown as Readonly<Record<PanelId, PanelDef<never>>>;
 
 export const isPanelId = (id: string): id is PanelId => Object.hasOwn(PANELS, id);
 
