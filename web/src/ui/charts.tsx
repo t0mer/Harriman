@@ -33,13 +33,13 @@ export function DiskChart() {
               <li key={i} className="flex flex-col gap-1">
                 <span className="flex items-baseline justify-between gap-2">
                   <T className="min-w-0 break-words font-medium">{name}</T>
-                  <span className={cn('flex shrink-0 items-center gap-1 text-xs', text)}><Icon aria-hidden className="size-3.5" />{u.usedPct}% used · {word}</span>
+                  <span dir="auto" className={cn('flex shrink-0 items-center gap-1 text-xs', text)}><Icon aria-hidden className="size-3.5" />{u.usedPct}% used · {word}</span>
                 </span>
                 <svg role="img" aria-label={`${name}: ${u.usedPct}% used, ${formatBytes(u.freeBytes)} free of ${formatBytes(u.totalBytes)}`} viewBox="0 0 100 4" preserveAspectRatio="none" className="h-2.5 w-full">
                   <rect width="100" height="4" rx="1" className="fill-[var(--border)]" />
                   <rect width={u.usedPct} height="4" rx="1" className={fill} />
                 </svg>
-                <span className="text-xs text-[var(--muted)]">{formatBytes(u.freeBytes)} free of {formatBytes(u.totalBytes)}</span>
+                <span dir="auto" className="text-xs text-[var(--muted)]">{formatBytes(u.freeBytes)} free of {formatBytes(u.totalBytes)}</span>
               </li>
             );
           })}
@@ -88,10 +88,10 @@ export function QueueChart() {
             {s.progressPct !== undefined && (
               <div className="flex flex-col gap-1">
                 <progress aria-label="Overall download progress" className="h-1.5 w-full" max={s.sizeBytes} value={s.sizeBytes - s.remainingBytes} />
-                <span className="text-xs text-[var(--muted)]">{s.progressPct}% of {formatBytes(s.sizeBytes)} · {formatBytes(s.remainingBytes)} left</span>
+                <span dir="auto" className="text-xs text-[var(--muted)]">{s.progressPct}% of {formatBytes(s.sizeBytes)} · {formatBytes(s.remainingBytes)} left</span>
               </div>
             )}
-            {d.total > d.items.length && <span className="text-xs text-[var(--muted)]">Counting the first {d.items.length} of {d.total} items.</span>}
+            {d.total > d.items.length && <span dir="auto" className="text-xs text-[var(--muted)]">Counting the first {d.items.length} of {d.total} items.</span>}
           </div>
         );
       }}
@@ -183,7 +183,7 @@ export function RequestsChart() {
                 <li key={g.key} className="flex items-center gap-1.5"><span aria-hidden className={cn('inline-block size-2.5 rounded-sm', REQUEST_SWATCH[g.key])} />{g.label} <strong>{g.count}</strong></li>
               ))}
             </ul>
-            {d.total > d.items.length && <span className="text-xs text-[var(--muted)]">Counting the latest {d.items.length} of {d.total} requests.</span>}
+            {d.total > d.items.length && <span dir="auto" className="text-xs text-[var(--muted)]">Counting the latest {d.items.length} of {d.total} requests.</span>}
           </div>
         );
       }}
@@ -202,7 +202,7 @@ export function GapsChart({ showUpgradable }: { showUpgradable: boolean }) {
         <div className="flex flex-col gap-3">
           <ul className="flex flex-col gap-2">
             {g.rows.map((r) => (
-              <li key={r.service} className="flex flex-col gap-0.5">
+              <li key={r.service} dir="auto" className="flex flex-col gap-0.5">
                 <span className="flex items-baseline justify-between gap-2 text-sm"><T className="min-w-0 break-words font-medium">{r.service}</T><span className="shrink-0 text-xs text-[var(--muted)]">{r.missing} missing · {r.upgradable} upgradable</span></span>
                 <svg role="img" aria-label={`${r.service}: ${r.missing} missing, ${r.upgradable} upgradable`} viewBox="0 0 100 7" preserveAspectRatio="none" className="h-3 w-full">
                   <rect width={(r.missing / g.max) * 100} height="3" className="fill-[var(--warn)]" />

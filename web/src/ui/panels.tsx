@@ -12,9 +12,9 @@ import { T } from './Text.tsx';
 const noItems = (d: ListData<unknown>) => d.items.length === 0;
 const Rows = ({ children }: { children: ReactNode }) => <ul className="divide-y divide-[var(--border)]">{children}</ul>;
 const Row = ({ children, className }: { children: ReactNode; className?: string }) => <li className={cn('flex flex-col gap-1 py-2 first:pt-0 last:pb-0', className)}>{children}</li>;
-const Muted = ({ children }: { children: ReactNode }) => <span className="text-xs text-[var(--muted)]">{children}</span>;
+const Muted = ({ children }: { children: ReactNode }) => <span dir="auto" className="text-xs text-[var(--muted)]">{children}</span>;
 const Badge = ({ children, tone }: { children: ReactNode; tone?: 'ok' | 'warn' | 'bad' }) => (
-  <span className={cn('rounded border px-1.5 py-0.5 text-xs', tone === 'ok' && 'border-[var(--ok)] text-[var(--ok)]', tone === 'warn' && 'border-[var(--warn)] text-[var(--warn)]', tone === 'bad' && 'border-[var(--danger)] text-[var(--danger)]', !tone && 'border-[var(--border)] text-[var(--muted)]')}>{children}</span>
+  <span dir="auto" className={cn('rounded border px-1.5 py-0.5 text-xs', tone === 'ok' && 'border-[var(--ok)] text-[var(--ok)]', tone === 'warn' && 'border-[var(--warn)] text-[var(--warn)]', tone === 'bad' && 'border-[var(--danger)] text-[var(--danger)]', !tone && 'border-[var(--border)] text-[var(--muted)]')}>{children}</span>
 );
 const more = (d: ListData<unknown>, shown: number) => (d.total > shown ? <p className="mt-2 text-xs text-[var(--muted)]">Showing {shown} of {d.total}.</p> : null);
 const episode = (r: { season?: number | undefined; episode?: number | undefined }) =>
@@ -38,7 +38,7 @@ export function StatusStrip() {
   if (q.isError || q.data?.error) {
     return (
       <div data-testid="status-strip" data-status="stale" className="flex flex-col gap-1 rounded-lg border border-[var(--warn)] bg-[var(--surface)] p-4">
-        <p className="flex items-center gap-2 font-semibold"><XCircle aria-hidden className="size-5 text-[var(--warn)]" />Status unknown</p>
+        <p dir="auto" className="flex items-center gap-2 font-semibold"><XCircle aria-hidden className="size-5 text-[var(--warn)]" />Status unknown</p>
         <p className="text-sm">Could not refresh. Last known status, as of {formatClock(q.data?.fetchedAt) || 'earlier'}: {down.length} not responding, {warnings.length} warning{warnings.length === 1 ? '' : 's'}.</p>
       </div>
     );
@@ -55,13 +55,13 @@ export function StatusStrip() {
     <div data-testid="status-strip" data-status={down.length ? 'down' : 'warning'} className={cn('flex flex-col gap-2 rounded-lg border bg-[var(--surface)] p-4', down.length ? 'border-[var(--danger)]' : 'border-[var(--warn)]')}>
       <p className="flex items-center gap-2 font-semibold">
         <XCircle aria-hidden className={cn('size-5', down.length ? 'text-[var(--danger)]' : 'text-[var(--warn)]')} />
-        {down.length ? `${down.length} service${down.length === 1 ? '' : 's'} not responding` : `${warnings.length} health warning${warnings.length === 1 ? '' : 's'}`}
+        <span dir="auto">{down.length ? `${down.length} service${down.length === 1 ? '' : 's'} not responding` : `${warnings.length} health warning${warnings.length === 1 ? '' : 's'}`}</span>
       </p>
       <ul className="flex flex-col gap-1 text-sm">
         {down.map((s) => (
-          <li key={s.service}><T className="font-medium">{s.service}</T>: <T>{s.error?.detail ?? 'did not answer'}</T>{s.error?.remedy && <> <Muted><T>{s.error.remedy}</T></Muted></>}</li>
+          <li key={s.service} dir="auto"><T className="font-medium">{s.service}</T>: <T>{s.error?.detail ?? 'did not answer'}</T>{s.error?.remedy && <> <Muted><T>{s.error.remedy}</T></Muted></>}</li>
         ))}
-        {warnings.slice(0, 5).map((w, i) => <li key={`w${i}`}><T className="font-medium">{w.service}</T>: <T>{w.message}</T></li>)}
+        {warnings.slice(0, 5).map((w, i) => <li key={`w${i}`} dir="auto"><T className="font-medium">{w.service}</T>: <T>{w.message}</T></li>)}
       </ul>
     </div>
   );

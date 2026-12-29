@@ -167,8 +167,8 @@ export function LibraryPage() {
               })}
             </ul>
           )}
-          {search ? <p className="text-sm text-[var(--muted)]">{data.items.length} {data.items.length === 1 ? 'result' : 'results'} for <T>{search.q}</T></p> : <nav aria-label="Pages" className="flex items-center justify-between text-sm">
-            <span className="text-[var(--muted)]">{data.total === 0 ? '' : `${data.offset + 1}–${data.offset + data.items.length} of ${data.total}`}</span>
+          {search ? <p className="text-sm text-[var(--muted)]"><bdi>{data.items.length} {data.items.length === 1 ? 'result' : 'results'} for</bdi> <T>{search.q}</T></p> : <nav aria-label="Pages" className="flex items-center justify-between text-sm">
+            <span className="text-[var(--muted)]"><bdi>{data.total === 0 ? '' : `${data.offset + 1}–${data.offset + data.items.length} of ${data.total}`}</bdi></span>
             <span className="flex gap-2">
               <PageLink to={offset > 0 ? here(withOffset(params, Math.max(0, offset - LIBRARY_PAGE_SIZE))) : undefined}>Previous</PageLink>
               <PageLink to={data.hasMore ? here(withOffset(params, offset + LIBRARY_PAGE_SIZE)) : undefined}>Next</PageLink>
