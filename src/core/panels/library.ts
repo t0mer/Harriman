@@ -83,11 +83,11 @@ export function posterUrl(v: unknown): string | undefined {
   }
 }
 
-type Card = { poster?: string; type?: string; service?: string; id?: string; tmdb?: string; tvdb?: string };
+export type Card = { poster?: string; type?: string; service?: string; id?: string; tmdb?: string; tvdb?: string };
 const text = (v: unknown): string | undefined => (typeof v === 'string' || typeof v === 'number' ? String(v) : undefined);
 const rec = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
 
-function readCards(cards: unknown): Card[] {
+export function readCards(cards: unknown): Card[] {
   const items = rec(cards)?.['items'];
   if (!Array.isArray(items)) return [];
   const out: Card[] = [];

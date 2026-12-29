@@ -4,6 +4,7 @@ import type { Gateway } from './mcp/gateway.ts';
 import { DETAILS_TTL_MS, mapDetails, parseDetailsTarget } from './panels/details.ts';
 import { healthPanel } from './panels/health.ts';
 import { PANELS, configuredServices, isPanelId, serveKeyed, servePanel, toolFetcher, visiblePanels, type Refresher } from './panels/index.ts';
+import { POSTER_TTL_MS, mapPoster, parsePosterQuery } from './panels/poster.ts';
 import { LIBRARY_TTL_MS, libraryKey, mapLibrary, parseLibraryQuery } from './panels/library.ts';
 import type { Meta } from '../shared/types.ts';
 
@@ -57,6 +58,16 @@ export function createDataApp(d: DataDeps): Hono {
     if (!t.ok) return c.json({ error: 'bad_request', message: t.error }, 400);
     const f = toolFetcher(d.gateway, 'get_media_details', { ...t.args }, (x, cards) => mapDetails(x, cards), d.log, 'details');
     const r = await serveKeyed(d.refresher, t.key, DETAILS_TTL_MS, f);
+    return c.json(r.body, r.status);
+  });
+
+  // A poster for a title that arr-mcp's library cards carry none for (a media-server-only title),
+  // found through arr-mcp's own lookup. Matched by id; cached for a day.
+  app.get('/api/poster', async (c) => {
+    const q = parsePosterQuery(new URL(c.req.url).searchParams);
+    if (!q.ok) return c.json({ error: 'bad_request', message: q.error }, 400);
+    const f = toolFetcher(d.gateway, 'search_media', { ...q.args }, (_x, cards) => mapPoster(cards, q.want), d.log, 'poster');
+    const r = await serveKeyed(d.refresher, q.key, POSTER_TTL_MS, f);
     return c.json(r.body, r.status);
   });
 
