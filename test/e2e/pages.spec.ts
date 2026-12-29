@@ -93,3 +93,41 @@ test('kiosk mode hides navigation and enlarges the type', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(0);
   await expect(page.getByTestId('status-strip')).toBeVisible();
 });
+
+test('is usable from the keyboard: skip link first, then navigation, with a visible focus ring', async ({ page }) => {
+  await signIn(page);
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeVisible(); // only shown while focused
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main')).toBeFocused();
+
+  await page.goto('/');
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await page.keyboard.press('Tab'); // skip link
+  await page.keyboard.press('Tab'); // logo
+  await page.keyboard.press('Tab'); // first nav link
+  const focused = page.getByRole('link', { name: 'Overview', exact: true });
+  await expect(focused).toBeFocused();
+  const outline = await focused.evaluate((el) => getComputedStyle(el).outlineStyle);
+  expect(outline).not.toBe('none');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter'); // Library
+  await expect(page).toHaveURL(/\/library/);
+});
+
+test('each page has one h1 and no live regions on polling panels', async ({ page }) => {
+  for (const [path, title] of [['/', 'Overview'], ['/library', 'Library'], ['/calendar', 'Calendar'], ['/gaps', 'Gaps'], ['/system', 'System']] as const) {
+    await signIn(page, path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(page.locator('main [aria-live]')).toHaveCount(0);
+  }
+});
+
+test('respects reduced motion: no animations run', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signIn(page);
+  const animated = await page.evaluate(() => document.getAnimations().length);
+  expect(animated).toBe(0);
+});
