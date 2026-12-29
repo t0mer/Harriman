@@ -63,6 +63,11 @@ export async function startRadarrStub(opts: StubOptions = {}): Promise<RadarrStu
     const url = new URL(req.url ?? '/', 'http://stub');
     if (down) return void res.writeHead(503).end('down');
     if (req.headers['x-api-key'] !== STUB_API_KEY) return void res.writeHead(401).end('bad key');
+    const one = /^\/api\/v3\/movie\/(\d+)$/.exec(url.pathname);
+    if (one) {
+      const m = movies.find((x) => String((x as { id: number }).id) === one[1]);
+      return void (m ? res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(m)) : res.writeHead(404).end('not found'));
+    }
     const handler = routes[url.pathname];
     if (!handler) return void res.writeHead(404).end('not found');
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(handler()));

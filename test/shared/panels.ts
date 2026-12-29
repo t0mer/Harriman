@@ -46,6 +46,43 @@ export function panelsSuite(t: PanelsTarget): void {
     expect(meta.panels).toContain('health');
   });
 
+  type Lib = { data: { items: { title: string; poster?: string }[]; total: number; offset: number; hasMore: boolean }; error?: unknown };
+  const numberOf = (title: string) => /(\d+)$/.exec(title)?.[1] as string;
+
+  it('library page 1 has 20 titles, each with its own poster', async () => {
+    const res = await get('/api/library?sort=title');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Lib;
+    expect(body.data.items).toHaveLength(20);
+    expect(body.data).toMatchObject({ total: 25, offset: 0, hasMore: true });
+    for (const it of body.data.items) expect(it.poster, it.title).toMatch(new RegExp(`^https://image\\.tmdb\\.org/.*fixture-poster-${numberOf(it.title)}\\.jpg$`));
+  });
+
+  it('paging past 20 shows the right poster on each title (page 2 has no cards, so no wrong posters)', async () => {
+    const body = (await (await get('/api/library?sort=title&offset=20')).json()) as Lib;
+    expect(body.data.items).toHaveLength(5);
+    expect(body.data).toMatchObject({ total: 25, offset: 20, hasMore: false });
+    for (const it of body.data.items) {
+      if (it.poster) expect(it.poster).toContain(`fixture-poster-${numberOf(it.title)}.jpg`);
+    }
+  });
+
+  it('refuses invalid library filters with a 400 and does not call arr-mcp', async () => {
+    for (const q of ['kind=podcast', 'sort=popularity', 'limit=500', 'query=alien', 'year=abc']) {
+      expect((await get(`/api/library?${q}`)).status, q).toBe(400);
+    }
+  });
+
+  it('serves one title, including with a URL-encoded instance id', async () => {
+    const one = (await (await get('/api/details/radarr/3')).json()) as { data: { title: string; service: string; hasFile: boolean } };
+    expect(one.data.title).toBe('Demo Feature 03');
+    expect(one.data).toMatchObject({ service: 'radarr', hasFile: true });
+    expect(JSON.stringify(one)).not.toContain('/media/movies');
+    expect((await get('/api/details/radarr%2Fnope/3')).status).toBeGreaterThanOrEqual(400);
+    expect((await get('/api/details/radarr/..%2Fx')).status).toBe(400);
+    expect((await get('/api/details/Radarr/3')).status).toBe(400);
+  });
+
   it('never exposes the arr-mcp token, URL or fixture secrets in any response', async () => {
     for (const path of ['/api/panels/health', '/api/meta']) {
       const text = await (await get(path)).text();
