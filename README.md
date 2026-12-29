@@ -4,7 +4,11 @@ A read-only dashboard for a self-hosted media stack, built on top of [arr-mcp](h
 
 | Overview (dark) | Library (light) |
 |---|---|
-| ![Overview in dark mode: a status strip, downloads, what is coming up and recent activity](assets/screenshots/overview-dark.png) | ![Library as a poster grid with filters and paging](assets/screenshots/library-light.png) |
+| ![Overview in dark mode: downloads, disk space, charts, recent activity and a status strip at the bottom](assets/screenshots/overview-dark.png) | ![Library as a poster grid with filters and paging](assets/screenshots/library-light.png) |
+
+| Library search (light) | Details card (dark) |
+|---|---|
+| ![Searching the library by title](assets/screenshots/library-search-light.png) | ![The details card of a title](assets/screenshots/details-dark.png) |
 
 All screenshots use invented fixture data and generated placeholder posters.
 
