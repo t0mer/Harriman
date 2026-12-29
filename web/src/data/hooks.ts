@@ -35,3 +35,30 @@ export const useDetails = (serviceId: string | undefined, id: string | undefined
 
 export type List<T> = ListData<T>;
 export { ApiError };
+
+type PosterWant = { kind: string; title: string; year?: number | undefined; ids: Record<string, string | number> };
+
+const idOf = (v: string | number | undefined): string | undefined => (v !== undefined && /^[1-9][0-9]{0,9}$/.test(String(v)) ? String(v) : undefined);
+
+/**
+ * A poster for a title that came without one (a media-server-only title). Asked of the server,
+ * which finds it through arr-mcp and caches it for a day, so there is nothing to poll or retry.
+ */
+export function usePoster(want: PosterWant, enabled: boolean): UseQueryResult<PanelResponse<{ poster?: string }>> {
+  const tmdb = idOf(want.ids['tmdb']);
+  const tvdb = idOf(want.ids['tvdb']);
+  const ok = enabled && (want.kind === 'movie' || want.kind === 'series') && (tmdb !== undefined || tvdb !== undefined);
+  const params = new URLSearchParams({ kind: want.kind, title: want.title.slice(0, 200) });
+  if (want.year !== undefined && want.year >= 1850 && want.year <= 2100) params.set('year', String(want.year));
+  if (tmdb) params.set('tmdb', tmdb);
+  if (tvdb) params.set('tvdb', tvdb);
+  return useQuery({
+    queryKey: ['poster', want.kind, tmdb, tvdb],
+    queryFn: () => apiGet<PanelResponse<{ poster?: string }>>(`/api/poster?${params.toString()}`, true),
+    enabled: ok,
+    staleTime: 24 * 60 * 60_000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}

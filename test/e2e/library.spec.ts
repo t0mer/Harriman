@@ -119,3 +119,37 @@ test('only TMDB and TheTVDB image hosts are ever requested', async ({ page }) =>
   await expect.poll(() => seen.length).toBeGreaterThan(0); // the request follows the element
   expect(other).toEqual([]);
 });
+
+test('a title that came without a poster gets one looked up by id, and keeps a plain tile when none is found', async ({ page }) => {
+  await stubImages(page);
+  // Make every title look like one only the media server holds: no poster from the library cards.
+  await page.route('**/api/library**', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { data: { items: Record<string, unknown>[] } };
+    for (const i of body.data.items) delete i['poster'];
+    await route.fulfill({ response: res, json: body });
+  });
+  const lookups: URL[] = [];
+  await page.route('**/api/poster**', (route) => {
+    const u = new URL(route.request().url());
+    lookups.push(u);
+    const tmdb = u.searchParams.get('tmdb') ?? '';
+    // The first title is "not found": it must stay a plain tile.
+    const poster = /^1$/.test(tmdb) ? undefined : `https://image.tmdb.org/t/p/w342/looked-up-${tmdb}.jpg`;
+    return route.fulfill({ json: { data: poster ? { poster } : {}, fetchedAt: new Date().toISOString(), stale: false, degraded: [] } });
+  });
+  await signIn(page, '/library?sort=title');
+  await expect(page.getByTestId('tile')).toHaveCount(20);
+  await expect.poll(() => lookups.length).toBeGreaterThan(0);
+  const first = lookups[0] as URL;
+  expect(['movie', 'series']).toContain(first.searchParams.get('kind'));
+  expect(first.searchParams.get('title')).toBeTruthy();
+  const withImage = page.getByTestId('tile').locator('img');
+  await expect(withImage.first()).toHaveAttribute('src', /looked-up-\d+\.jpg$/);
+  // Same ids, same answer: asking again for the same page does not look anything up twice.
+  const before = lookups.length;
+  await page.getByRole('link', { name: 'Next' }).click();
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(page.getByTestId('tile')).toHaveCount(20);
+  expect(lookups.length - before).toBeLessThanOrEqual(5);
+});

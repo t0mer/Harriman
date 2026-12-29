@@ -1,7 +1,8 @@
 import { ImageOff } from 'lucide-react';
 import { useEffect, useRef, type FormEvent } from 'react';
 import { LIBRARY_PAGE_SIZE, type LibraryItem } from '../../../src/shared/library.ts';
-import { useDetails, useLibrary } from '../data/hooks.ts';
+import { useDetails, useLibrary, usePoster } from '../data/hooks.ts';
+import { cn } from '../lib/cn.ts';
 import { formatBytes, formatClock } from '../lib/format.ts';
 import { apiQuery, filtersFrom, openTarget, withOffset, withOpen, type OpenTarget } from '../lib/libraryQuery.ts';
 import { navigate } from '../router.ts';
@@ -13,6 +14,15 @@ const SORTS = ['title', 'year', 'rating', 'added'];
 const here = (p: URLSearchParams) => `/library${p.size ? `?${p}` : ''}`;
 const itemTarget = (i: LibraryItem): OpenTarget | undefined =>
   i.acquisition?.id !== undefined ? { service: i.acquisition.service, id: String(i.acquisition.id) } : undefined;
+
+/** The poster arr-mcp's cards carried, or else one looked up by id; a plain tile when there is none. */
+function PosterTile({ item }: { item: LibraryItem }) {
+  const found = usePoster({ kind: item.kind, title: item.title, year: item.year, ids: item.ids }, item.poster === undefined);
+  const src = item.poster ?? found.data?.data?.poster;
+  return src
+    ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="aspect-[2/3] w-full rounded object-cover" />
+    : <span className={cn('flex aspect-[2/3] w-full items-center justify-center rounded border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--muted)]', found.isFetching && 'animate-pulse')}><ImageOff aria-hidden className="size-6" /></span>;
+}
 
 export function LibraryPage() {
   const params = new URLSearchParams(location.search);
@@ -90,9 +100,7 @@ export function LibraryPage() {
                 const target = itemTarget(i);
                 const tile = (
                   <>
-                    {i.poster
-                      ? <img src={i.poster} alt="" loading="lazy" referrerPolicy="no-referrer" className="aspect-[2/3] w-full rounded object-cover" />
-                      : <span className="flex aspect-[2/3] w-full items-center justify-center rounded border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--muted)]"><ImageOff aria-hidden className="size-6" /></span>}
+                    <PosterTile item={i} />
                     <span className="mt-1 block text-sm font-medium"><T>{i.title}</T></span>
                     <span className="block text-xs text-[var(--muted)]">{[i.year, i.kind].filter(Boolean).join(' · ')}</span>
                   </>
