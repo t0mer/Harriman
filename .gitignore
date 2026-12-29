@@ -178,3 +178,6 @@ scans/
 # Playwright
 test-results/
 playwright-report/
+
+# Local pasted images
+.assets/
