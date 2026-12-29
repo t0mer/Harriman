@@ -20,6 +20,8 @@ export type RefresherOptions = {
   keepAlive?: (p: Promise<unknown>) => void;
   log: (event: Record<string, unknown>) => void;
   maxConcurrent?: number;
+  /** A fetch that has not settled by then is abandoned, freeing its slot and single-flight key. */
+  deadlineMs?: number;
 };
 
 type Outcome = { ok: true; snap: Snapshot } | { ok: false; error: { kind: ErrorKind; message: string } };
@@ -27,6 +29,7 @@ type Outcome = { ok: true; snap: Snapshot } | { ok: false; error: { kind: ErrorK
 const BACKOFF_FIRST_MS = 5_000;
 const BACKOFF_MAX_MS = 300_000;
 const HARD_TTL_FACTOR = 10;
+const BACKOFF_MAX_KEYS = 500;
 
 const toError = (err: unknown): { kind: ErrorKind; message: string } =>
   err instanceof McpCallError ? { kind: err.kind, message: err.message } : { kind: 'bad_response', message: MESSAGES.bad };
@@ -42,6 +45,7 @@ const toError = (err: unknown): { kind: ErrorKind; message: string } =>
 export function createRefresher(opts: RefresherOptions) {
   const { store, now, log } = opts;
   const maxConcurrent = opts.maxConcurrent ?? 4;
+  const deadlineMs = opts.deadlineMs ?? 60_000;
   const inflight = new Map<string, Promise<Outcome>>();
   const backoff = new Map<string, { failures: number; nextAt: number; error: { kind: ErrorKind; message: string } }>();
 
@@ -63,9 +67,18 @@ export function createRefresher(opts: RefresherOptions) {
     const p: Promise<Outcome> = (async (): Promise<Outcome> => {
       await acquire();
       try {
-        const r = await fetch();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const r = await Promise.race([
+          fetch(),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new McpCallError('timeout', MESSAGES.timeout)), deadlineMs); }),
+        ]).finally(() => clearTimeout(timer));
         const snap: Snapshot = { data: r.data, degraded: r.degraded, fetchedAt: now() };
-        await store.put(key, snap);
+        try {
+          await store.put(key, snap);
+        } catch {
+          // arr-mcp answered fine; only the cache write failed. Serve the data, just uncached.
+          log({ level: 'error', event: 'snapshot_write_failed', key: logKey(key) });
+        }
         if (backoff.delete(key)) log({ level: 'info', event: 'refresh_recovered', key: logKey(key) });
         return { ok: true, snap };
       } catch (err) {
@@ -74,7 +87,10 @@ export function createRefresher(opts: RefresherOptions) {
         const delay = Math.min(BACKOFF_FIRST_MS * 2 ** (failures - 1), BACKOFF_MAX_MS);
         // Log once per state change (first failure), not on every retry.
         if (failures === 1) log({ level: 'warn', event: 'refresh_failed', key: logKey(key), kind: error.kind });
+        backoff.delete(key);
         backoff.set(key, { failures, nextAt: now() + delay, error });
+        // Keys can come from user input (library filters, details ids); never let this grow without bound.
+        while (backoff.size > BACKOFF_MAX_KEYS) backoff.delete(backoff.keys().next().value as string);
         return { ok: false, error };
       } finally {
         release();
@@ -88,6 +104,7 @@ export function createRefresher(opts: RefresherOptions) {
   const failed = (error: { kind: ErrorKind; message: string }): Entry => ({ data: null, degraded: [], fetchedAt: null, stale: false, error });
 
   return {
+    backoffSize: () => backoff.size,
     async get(key: string, ttlMs: number, fetch: Fetcher): Promise<Entry> {
       const snap = await store.get(key);
       const age = snap ? now() - snap.fetchedAt : Infinity;

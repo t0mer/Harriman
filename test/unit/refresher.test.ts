@@ -182,3 +182,37 @@ describe('refresher: concurrency and eviction', () => {
     expect(await store.get('library:1')).toBeUndefined();
   });
 });
+
+describe('refresher: hardening', () => {
+  it('a fetch that never settles is cut off at the deadline and frees its slot and key', async () => {
+    const { r } = setup({ deadlineMs: 20 });
+    const hung = () => new Promise<never>(() => {});
+    const res = await r.get('k', TTL, hung);
+    expect(res.error?.kind).toBe('timeout');
+    // The key is not stuck: a later call can fetch again once backoff allows (fake clock not advanced, so use another key).
+    expect((await r.get('other', TTL, ok(1))).data).toBe(1);
+  });
+
+  it('four hung fetches do not block the rest forever', async () => {
+    const { r } = setup({ deadlineMs: 20 });
+    const hung = () => new Promise<never>(() => {});
+    await Promise.all(['a', 'b', 'c', 'd'].map((k) => r.get(k, TTL, hung)));
+    expect((await r.get('e', TTL, ok('fine'))).data).toBe('fine');
+  });
+
+  it('a failing snapshot write does not discard the data or count as an upstream failure', async () => {
+    const store = new MemorySnapshotStore();
+    store.put = () => Promise.reject(new Error('SQLITE_TOOBIG'));
+    const { r } = setup({ store });
+    const res = await r.get('k', TTL, ok({ big: true }));
+    expect(res).toMatchObject({ data: { big: true }, stale: false });
+    expect(res.error).toBeUndefined();
+  });
+
+  it('keeps the backoff map bounded when many different keys fail', async () => {
+    const { r } = setup();
+    const boom = async () => { throw new McpCallError('arr_mcp_unreachable', 'down'); };
+    for (let i = 0; i < 1200; i++) await r.get(`details:x:${i}`, TTL, boom);
+    expect(r.backoffSize()).toBeLessThanOrEqual(500);
+  });
+});
