@@ -1,0 +1,170 @@
+import { ImageOff } from 'lucide-react';
+import { useEffect, useRef, type FormEvent } from 'react';
+import { LIBRARY_PAGE_SIZE, type LibraryItem } from '../../../src/shared/library.ts';
+import { useDetails, useLibrary } from '../data/hooks.ts';
+import { formatBytes, formatClock } from '../lib/format.ts';
+import { apiQuery, filtersFrom, openTarget, withOffset, withOpen, type OpenTarget } from '../lib/libraryQuery.ts';
+import { navigate } from '../router.ts';
+import { T } from '../ui/Text.tsx';
+
+const field = 'rounded border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-[var(--accent)]';
+const KINDS = ['movie', 'series', 'artist', 'book'];
+const SORTS = ['title', 'year', 'rating', 'added'];
+const here = (p: URLSearchParams) => `/library${p.size ? `?${p}` : ''}`;
+const itemTarget = (i: LibraryItem): OpenTarget | undefined =>
+  i.acquisition?.id !== undefined ? { service: i.acquisition.service, id: String(i.acquisition.id) } : undefined;
+
+export function LibraryPage() {
+  const params = new URLSearchParams(location.search);
+  const query = apiQuery(params).toString();
+  const q = useLibrary(query);
+  const filters = filtersFrom(params);
+  const offset = Number(params.get('offset') ?? 0) || 0;
+  const open = openTarget(params);
+
+  function onFilter(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const next = new URLSearchParams();
+    for (const k of ['kind', 'monitored', 'has_file', 'watched', 'genre', 'year', 'min_rating', 'sort']) {
+      const v = String(data.get(k) ?? '').trim();
+      if (v) next.set(k, v);
+    }
+    if (params.get('kiosk')) next.set('kiosk', params.get('kiosk') as string);
+    navigate(here(next)); // a new filter starts again from the first page
+  }
+
+  const resp = q.data;
+  const data = resp?.data;
+  const tri = (name: string, label: string) => (
+    <label className="flex flex-col gap-1 text-xs">{label}
+      <select name={name} defaultValue={filters[name as keyof typeof filters] ?? ''} className={field}>
+        <option value="">Any</option><option value="true">Yes</option><option value="false">No</option>
+      </select>
+    </label>
+  );
+
+  return (
+    <>
+      <form onSubmit={onFilter} aria-label="Library filters" key={params.toString().replace(/&?(offset|open)=[^&]*/g, '')}
+        className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
+        <label className="flex flex-col gap-1 text-xs">Kind
+          <select name="kind" defaultValue={filters.kind ?? ''} className={field}><option value="">Any</option>{KINDS.map((k) => <option key={k}>{k}</option>)}</select>
+        </label>
+        {tri('monitored', 'Monitored')}
+        {tri('has_file', 'Has file')}
+        {tri('watched', 'Watched')}
+        <label className="flex flex-col gap-1 text-xs">Genre
+          <input name="genre" type="text" maxLength={64} defaultValue={filters.genre ?? ''} className={`${field} w-32`} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">Year
+          <input name="year" type="text" inputMode="numeric" pattern="\d{4}" defaultValue={filters.year ?? ''} className={`${field} w-20`} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">Min rating
+          <input name="min_rating" type="text" inputMode="decimal" pattern="\d{1,2}(\.\d{1,2})?" defaultValue={filters.min_rating ?? ''} className={`${field} w-20`} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">Sort
+          <select name="sort" defaultValue={filters.sort ?? ''} className={field}><option value="">Default</option>{SORTS.map((k) => <option key={k}>{k}</option>)}</select>
+        </label>
+        <button type="submit" className="rounded bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">Apply</button>
+        {Object.keys(filters).length > 0 && (
+          <a href="/library" onClick={(e) => { e.preventDefault(); navigate('/library'); }} className="px-1 py-1.5 text-sm underline">Clear</a>
+        )}
+      </form>
+
+      {q.isPending ? (
+        <div aria-busy="true" data-state="loading" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+          {Array.from({ length: 12 }, (_, i) => <div key={i} className="aspect-[2/3] animate-pulse rounded bg-[var(--border)]" />)}
+        </div>
+      ) : !data ? (
+        <p data-state="error" className="rounded border border-[var(--danger)] px-3 py-2 text-[var(--danger)]">{resp?.error?.message ?? 'Could not load the library. Try again shortly.'}</p>
+      ) : (
+        <section aria-label="Library" className="flex flex-col gap-3">
+          {resp?.stale || resp?.error ? <p className="text-xs text-[var(--warn)]">{resp.error ? 'Could not refresh. ' : ''}Showing data as of {formatClock(resp.fetchedAt)}.</p> : null}
+          {resp && resp.degraded.length > 0 && <p className="rounded border border-[var(--warn)] px-3 py-2 text-sm text-[var(--warn)]">No answer from {resp.degraded.join(', ')}. This list may be incomplete.</p>}
+          {data.items.length === 0 ? (
+            <p data-state={resp && resp.degraded.length > 0 ? 'outage' : 'empty'} className="text-[var(--muted)]">{resp && resp.degraded.length > 0 ? 'The library cannot be read right now.' : 'No titles match these filters.'}</p>
+          ) : (
+            <ul data-state="data" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+              {data.items.map((i, n) => {
+                const target = itemTarget(i);
+                const tile = (
+                  <>
+                    {i.poster
+                      ? <img src={i.poster} alt="" loading="lazy" referrerPolicy="no-referrer" className="aspect-[2/3] w-full rounded object-cover" />
+                      : <span className="flex aspect-[2/3] w-full items-center justify-center rounded border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--muted)]"><ImageOff aria-hidden className="size-6" /></span>}
+                    <span className="mt-1 block text-sm font-medium"><T>{i.title}</T></span>
+                    <span className="block text-xs text-[var(--muted)]">{[i.year, i.kind].filter(Boolean).join(' · ')}</span>
+                  </>
+                );
+                return (
+                  <li key={`${i.kind}${i.title}${n}`} data-testid="tile">
+                    {target ? (
+                      <a href={here(withOpen(params, target))} onClick={(e) => { if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) { e.preventDefault(); navigate(here(withOpen(params, target))); } }}
+                        className="block rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">{tile}</a>
+                    ) : <div>{tile}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <nav aria-label="Pages" className="flex items-center justify-between text-sm">
+            <span className="text-[var(--muted)]">{data.total === 0 ? '' : `${data.offset + 1}–${data.offset + data.items.length} of ${data.total}`}</span>
+            <span className="flex gap-2">
+              <PageLink to={offset > 0 ? here(withOffset(params, Math.max(0, offset - LIBRARY_PAGE_SIZE))) : undefined}>Previous</PageLink>
+              <PageLink to={data.hasMore ? here(withOffset(params, offset + LIBRARY_PAGE_SIZE)) : undefined}>Next</PageLink>
+            </span>
+          </nav>
+        </section>
+      )}
+      {open && <DetailsDialog target={open} onClose={() => navigate(here(withOpen(params, undefined)), true)} />}
+    </>
+  );
+}
+
+function PageLink({ to, children }: { to: string | undefined; children: string }) {
+  const cls = 'rounded border border-[var(--border)] px-3 py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--accent)]';
+  if (!to) return <span aria-disabled="true" className={`${cls} opacity-40`}>{children}</span>;
+  return <a href={to} onClick={(e) => { e.preventDefault(); navigate(to); }} className={cls}>{children}</a>;
+}
+
+function DetailsDialog({ target, onClose }: { target: OpenTarget; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const q = useDetails(target.service, target.id);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    return () => d?.close();
+  }, []);
+  const d = q.data?.data;
+  return (
+    <dialog ref={ref} aria-label="Details" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}
+      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] backdrop:bg-black/60">
+      <div className="flex flex-col gap-3 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-lg font-semibold">{d ? <T>{d.title}</T> : 'Details'}{d?.year ? <span className="font-normal text-[var(--muted)]"> ({d.year})</span> : null}</h2>
+          <button type="button" onClick={onClose} className="rounded border border-[var(--border)] px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Close</button>
+        </div>
+        {q.isPending ? <p aria-busy="true" className="text-[var(--muted)]">Loading…</p>
+          : !d ? <p className="text-[var(--danger)]">{q.data?.error?.message ?? 'Could not load this title.'}</p>
+          : (
+            <div className="flex gap-4">
+              {d.poster && <img src={d.poster} alt="" referrerPolicy="no-referrer" className="aspect-[2/3] w-28 shrink-0 self-start rounded object-cover" />}
+              <div className="flex min-w-0 flex-col gap-2 text-sm">
+                {d.overview && <p><T>{d.overview}</T></p>}
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                  <dt className="text-[var(--muted)]">Kind</dt><dd><T>{d.kind}</T></dd>
+                  {d.status && <><dt className="text-[var(--muted)]">Status</dt><dd><T>{d.status}</T></dd></>}
+                  {d.monitored !== undefined && <><dt className="text-[var(--muted)]">Monitored</dt><dd>{d.monitored ? 'Yes' : 'No'}</dd></>}
+                  {d.hasFile !== undefined && <><dt className="text-[var(--muted)]">On disk</dt><dd>{d.hasFile ? 'Yes' : 'No'}</dd></>}
+                  {d.quality && <><dt className="text-[var(--muted)]">Quality</dt><dd><T>{d.quality}</T></dd></>}
+                  {d.sizeBytes !== undefined && <><dt className="text-[var(--muted)]">Size</dt><dd>{formatBytes(d.sizeBytes)}</dd></>}
+                  {d.ratings && Object.entries(d.ratings).map(([k, v]) => <><dt key={`k${k}`} className="text-[var(--muted)]">{k}</dt><dd key={`v${k}`}>{v}</dd></>)}
+                </dl>
+              </div>
+            </div>
+          )}
+      </div>
+    </dialog>
+  );
+}

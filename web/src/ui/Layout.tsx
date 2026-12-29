@@ -8,6 +8,7 @@ import { navigate } from '../router.ts';
 
 const NAV = [
   { to: '/', label: 'Overview' },
+  { to: '/library', label: 'Library' },
   { to: '/calendar', label: 'Calendar' },
   { to: '/gaps', label: 'Gaps' },
   { to: '/system', label: 'System' },
