@@ -2,6 +2,7 @@ import type { Hono } from 'hono';
 import { createApp } from '../../core/app.ts';
 import { parseConfig } from '../../core/config.ts';
 import { createFailClosedApp } from '../../core/failClosed.ts';
+import { gatewayFromConfig } from '../../core/mcp/gateway.ts';
 import type { LoginThrottle, SessionRecord, SessionStore } from '../../core/store/types.ts';
 import { StackObject } from './stackObject.ts';
 
@@ -38,13 +39,15 @@ function build(env: Env): Hono {
     attempt: (key, now) => stub().attempt(key, now),
     release: (key, now) => stub().release(key, now),
   };
+  const version = typeof env['HARRIMAN_VERSION'] === 'string' ? env['HARRIMAN_VERSION'] : 'dev';
   return createApp({
     config,
+    gateway: gatewayFromConfig(config, version),
     sessions,
     throttle,
     clientAddress: (c) => c.req.header('cf-connecting-ip') ?? 'unknown',
     secureCookie: true, // always Secure on the Worker
-    version: typeof env['HARRIMAN_VERSION'] === 'string' ? env['HARRIMAN_VERSION'] : 'dev',
+    version,
     log,
   });
 }

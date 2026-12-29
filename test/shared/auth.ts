@@ -69,7 +69,7 @@ export function authSuite(t: AuthTarget): void {
       expect(/;\s*Secure/i.test(sc)).toBe(t.secure);
       const meta = await get('/api/meta', sc.split(';')[0]);
       expect(meta.status).toBe(200);
-      expect(await meta.json()).toMatchObject({ theme: 'system', panels: [], services: [] });
+      expect(await meta.json()).toMatchObject({ theme: 'system', services: [] });
     });
     it('gives the same 401 for a wrong user and a wrong password, with no cookie', async () => {
       const a = await post('/api/login', { username: 'nobody', password: TEST_PASS });
