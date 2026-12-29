@@ -10,8 +10,8 @@ async function signIn(page: import('@playwright/test').Page, password = PASS) {
 }
 
 test('asks for login, shows errors, returns to the requested page, logs out', async ({ page }) => {
-  await page.goto('/library?kind=movie');
-  await expect(page).toHaveURL(/\/login\?next=%2Flibrary%3Fkind%3Dmovie$/);
+  await page.goto('/system?tab=1');
+  await expect(page).toHaveURL(/\/login\?next=%2Fsystem%3Ftab%3D1$/);
   await expect(page.getByRole('heading', { name: 'Harriman' })).toBeVisible();
 
   // Password managers: real form, standard autocomplete tokens.
@@ -24,11 +24,11 @@ test('asks for login, shows errors, returns to the requested page, logs out', as
   await expect(page).toHaveURL(/\/login/);
 
   await signIn(page);
-  await expect(page).toHaveURL('/library?kind=movie');
-  await expect(page.getByText(/Signed in/)).toBeVisible();
+  await expect(page).toHaveURL('/system?tab=1');
+  await expect(page.getByTestId('status-strip')).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText(/Signed in/)).toBeVisible(); // the session survives a reload
+  await expect(page.getByTestId('status-strip')).toBeVisible(); // the session survives a reload
 
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/login');
@@ -51,7 +51,7 @@ test('has no horizontal scroll and kiosk mode hides logout', async ({ page }) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await signIn(page);
   await page.goto('/?kiosk=1');
-  await expect(page.getByText(/Signed in/)).toBeVisible();
+  await expect(page.getByTestId('status-strip')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(0);
 });
 
@@ -66,7 +66,7 @@ test('page makes no request outside its own origin and loads nothing inline', as
   });
   await page.goto('/login');
   await signIn(page);
-  await expect(page.getByText(/Signed in/)).toBeVisible();
+  await expect(page.getByTestId('status-strip')).toBeVisible();
   expect(external).toEqual([]);
   expect(violations).toEqual([]);
 });
