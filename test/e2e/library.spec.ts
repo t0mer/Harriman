@@ -1,0 +1,121 @@
+import { expect, test, type Page } from '@playwright/test';
+import { signIn, watchPage } from './helpers.ts';
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+
+/** TMDB is not reachable from tests; answer its image requests locally and record them. */
+async function stubImages(page: Page): Promise<string[]> {
+  const seen: string[] = [];
+  await page.route('https://image.tmdb.org/**', (route) => {
+    seen.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: 'image/png', body: PNG });
+  });
+  return seen;
+}
+
+const number = (s: string) => /(\d+)$/.exec(s.trim())?.[1] ?? '';
+
+async function expectEachPosterMatchesItsTitle(page: Page): Promise<number> {
+  const tiles = page.getByTestId('tile');
+  const n = await tiles.count();
+  for (let i = 0; i < n; i++) {
+    const title = await tiles.nth(i).locator('span.font-medium').innerText();
+    await expect(tiles.nth(i).locator('img')).toHaveAttribute('src', new RegExp(`fixture-poster-${number(title)}\\.jpg$`));
+  }
+  return n;
+}
+
+test('shows 20 titles per page, each with its own poster, and pages past 20', async ({ page }) => {
+  const watch = watchPage(page);
+  await stubImages(page);
+  await signIn(page, '/library?sort=title');
+  await expect(page.getByTestId('tile')).toHaveCount(20);
+  expect(await expectEachPosterMatchesItsTitle(page)).toBe(20);
+  await expect(page.getByRole('navigation', { name: 'Pages' })).toContainText('1–20 of 25');
+
+  await page.getByRole('link', { name: 'Next' }).click();
+  await expect(page).toHaveURL(/offset=20/);
+  await expect(page.getByTestId('tile')).toHaveCount(5);
+  expect(await expectEachPosterMatchesItsTitle(page)).toBe(5);
+  await expect(page.getByRole('navigation', { name: 'Pages' })).toContainText('21–25 of 25');
+  await expect(page.getByRole('link', { name: 'Next' })).toHaveCount(0); // last page: a disabled span, not a link
+
+  await page.reload(); // the page is a link: reloading shows the same page
+  await expect(page.getByTestId('tile')).toHaveCount(5);
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(page.getByTestId('tile')).toHaveCount(20);
+  expect(watch.problems).toEqual([]);
+});
+
+test('filters live in the URL and a new filter starts again from page one', async ({ page }) => {
+  await stubImages(page);
+  await signIn(page, '/library?sort=title&offset=20');
+  await page.getByLabel('Genre').fill('Drama');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page).toHaveURL(/genre=Drama/);
+  await expect(page).not.toHaveURL(/offset=/);
+  const tiles = page.getByTestId('tile');
+  await expect(tiles).toHaveCount(12); // the fixture has Drama on the 12 even ids of 25; waits out the old page
+  const n = 12;
+  const titles: string[] = [];
+  for (let i = 0; i < n; i++) titles.push(await tiles.nth(i).locator('span.font-medium').innerText());
+  expect(titles.filter((t) => Number(number(t)) % 2 !== 0), titles.join(' | ')).toEqual([]); // fixture: Drama on even ids
+
+  await page.getByRole('link', { name: 'Clear' }).click();
+  await expect(page).toHaveURL(/\/library$/);
+});
+
+test('an invalid filter in the URL shows an error instead of an empty library', async ({ page }) => {
+  await signIn(page, '/library?kind=podcast');
+  await expect(page.locator('[data-state="error"]')).toBeVisible();
+  await expect(page.getByTestId('tile')).toHaveCount(0);
+});
+
+test('a title opens in a shareable details panel', async ({ page }) => {
+  await stubImages(page);
+  await signIn(page, '/library?sort=title');
+  const first = page.getByTestId('tile').first();
+  const name = (await first.locator('span.font-medium').innerText()).trim();
+  await first.getByRole('link').click();
+  const dialog = page.getByRole('dialog', { name: 'Details' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading')).toContainText(name);
+  await expect(dialog).toContainText('Invented overview');
+  await expect(page).toHaveURL(/open=radarr(%2F|\/)?[^&]*%3A\d+|open=radarr:\d+/);
+
+  const url = page.url();
+  await page.reload();
+  await expect(page.getByRole('dialog', { name: 'Details' })).toBeVisible(); // the link reopens it
+  await page.goto('/'); // leave, then come back through the shared link
+  await page.goto(url);
+  await expect(page.getByRole('dialog', { name: 'Details' }).getByRole('heading')).toContainText(name);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Details' })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/open=/);
+  await expect(page.getByTestId('tile').first()).toBeVisible();
+});
+
+test('a malformed open parameter is ignored, never sent to the server', async ({ page }) => {
+  await stubImages(page);
+  const apiCalls: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/api/details')) apiCalls.push(r.url()); });
+  await signIn(page, '/library?open=..%2F..%3Aetc');
+  await expect(page.getByTestId('tile').first()).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(apiCalls).toEqual([]);
+});
+
+test('only TMDB and TheTVDB image hosts are ever requested', async ({ page }) => {
+  const seen = await stubImages(page);
+  const other: string[] = [];
+  page.on('request', (r) => {
+    const u = new URL(r.url());
+    if (u.hostname !== '127.0.0.1' && u.hostname !== 'image.tmdb.org' && u.hostname !== 'artworks.thetvdb.com') other.push(r.url());
+  });
+  await signIn(page, '/library');
+  await expect(page.getByTestId('tile').first()).toBeVisible();
+  await expect(page.getByTestId('tile').first().locator('img')).toBeVisible();
+  await expect.poll(() => seen.length).toBeGreaterThan(0); // the request follows the element
+  expect(other).toEqual([]);
+});
