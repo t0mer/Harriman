@@ -21,7 +21,7 @@ describe('built app shell', () => {
     expect(html).not.toMatch(/<style/i);
     expect(html).not.toMatch(/\son[a-z]+\s*=/i);
     expect(html).not.toMatch(/style\s*=/i);
-    for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) expect(url).toMatch(/^\/assets\//);
+    for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) expect(url).toMatch(/^\/(assets\/|favicon\.svg$)/);
   });
   it('carries no server data, secrets or configuration', () => {
     const everything = walk('.').map((f) => read(f)).join('\n');

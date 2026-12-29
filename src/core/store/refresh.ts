@@ -1,6 +1,6 @@
 import { MESSAGES, McpCallError } from '../mcp/errors.ts';
 import type { ErrorKind } from '../../shared/types.ts';
-import type { Snapshot, SnapshotStore } from './types.ts';
+import { isDynamicKey, type Snapshot, type SnapshotStore } from './types.ts';
 
 export type FetchResult = { data: unknown; degraded: string[] };
 export type Fetcher = () => Promise<FetchResult>;
@@ -92,7 +92,7 @@ export function createRefresher(opts: RefresherOptions) {
         // Keys can come from user input (library filters, details ids); never let this grow without bound.
         // Evict the oldest user-driven key first, so a flood of them cannot lift a fixed panel's throttle.
         while (backoff.size > BACKOFF_MAX_KEYS) {
-          const dynamic = [...backoff.keys()].find((k) => k.startsWith('library:') || k.startsWith('details:'));
+          const dynamic = [...backoff.keys()].find(isDynamicKey);
           backoff.delete(dynamic ?? (backoff.keys().next().value as string));
         }
         return { ok: false, error };

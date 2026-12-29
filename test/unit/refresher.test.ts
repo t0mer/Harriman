@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { McpCallError } from '../../src/core/mcp/errors.ts';
 import { createRefresher } from '../../src/core/store/refresh.ts';
+import { LRU_MAX } from '../../src/core/store/types.ts';
 import { MemorySnapshotStore } from '../../src/platform/node/memoryStore.ts';
 
 const TTL = 60_000;
@@ -158,23 +159,23 @@ describe('refresher: concurrency and eviction', () => {
     expect(peak).toBe(4);
   });
 
-  it('keeps at most 200 library/details entries (LRU) and never evicts the fixed panels', async () => {
+  it('keeps at most LRU_MAX library/details/poster entries (LRU) and never evicts the fixed panels', async () => {
     const { r, store } = setup();
     await r.get('health', TTL, ok('h'));
-    for (let i = 0; i < 205; i++) await r.get(`library:${i}`, TTL, ok(i));
+    for (let i = 0; i < LRU_MAX + 5; i++) await r.get(`library:${i}`, TTL, ok(i));
     await r.get('details:x', TTL, ok('d'));
     expect(await store.get('health')).toBeDefined();
     expect(await store.get('library:0')).toBeUndefined(); // oldest evicted
-    expect(await store.get('library:204')).toBeDefined();
-    // 205 library + 1 details = 206 dynamic entries, 200 kept
+    expect(await store.get(`library:${LRU_MAX + 4}`)).toBeDefined();
+    // LRU_MAX + 5 library + 1 details entries, LRU_MAX kept
     let kept = 0;
-    for (let i = 0; i < 205; i++) if (await store.get(`library:${i}`)) kept++;
-    expect(kept + ((await store.get('details:x')) ? 1 : 0)).toBe(200);
+    for (let i = 0; i < LRU_MAX + 5; i++) if (await store.get(`library:${i}`)) kept++;
+    expect(kept + ((await store.get('details:x')) ? 1 : 0)).toBe(LRU_MAX);
   });
 
   it('recently used entries survive eviction', async () => {
     const { r, store, tick } = setup();
-    for (let i = 0; i < 200; i++) await r.get(`library:${i}`, TTL, ok(i));
+    for (let i = 0; i < LRU_MAX; i++) await r.get(`library:${i}`, TTL, ok(i));
     tick(1000);
     await r.get('library:0', TTL, ok(0)); // touch the oldest
     await r.get('library:new', TTL, ok('n'));
