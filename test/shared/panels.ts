@@ -4,6 +4,8 @@ import { ORIGIN, TEST_PASS, TEST_USER } from './auth.ts';
 export type PanelsTarget = {
   call: (url: string, init?: RequestInit) => Promise<Response>;
   ipHeader: string;
+  /** The real arr-mcp token, which must never appear in any response. */
+  secret: () => string;
   /** Stop the arr-mcp container (the last test). */
   stopArrMcp: () => Promise<void>;
 };
@@ -47,7 +49,8 @@ export function panelsSuite(t: PanelsTarget): void {
   it('never exposes the arr-mcp token, URL or fixture secrets in any response', async () => {
     for (const path of ['/api/panels/health', '/api/meta']) {
       const text = await (await get(path)).text();
-      expect(text).not.toMatch(/stub-radarr-key|Bearer|host\.docker\.internal|authorization/i);
+      expect(text).not.toContain(t.secret());
+      expect(text).not.toMatch(/Bearer|host\.docker\.internal|authorization/i);
     }
   });
 
@@ -60,6 +63,7 @@ export function panelsSuite(t: PanelsTarget): void {
     expect(body.error.kind).toBe('arr_mcp_unreachable');
     expect(body.error.message).toMatch(/ARR_MCP_URL/);
     expect(JSON.stringify(body)).not.toMatch(/127\.0\.0\.1|ECONNREFUSED/);
+    expect(JSON.stringify(body)).not.toContain(t.secret());
   });
 
   it('still answers /api/meta with no services while arr-mcp is down', async () => {

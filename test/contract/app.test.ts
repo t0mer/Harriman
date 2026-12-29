@@ -27,5 +27,6 @@ describe('node: panel API against a real arr-mcp', () =>
   panelsSuite({
     call: (u, i) => Promise.resolve(app.request(u, i)),
     ipHeader: 'x-test-ip',
+    secret: () => stack.token,
     stopArrMcp: () => Promise.resolve(stack.stopArrMcp()),
   }));

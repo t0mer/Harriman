@@ -47,11 +47,16 @@ auth:
   docker('run', '-d', '--rm', '--name', name, '-p', '127.0.0.1::6060', '--add-host', 'host.docker.internal:host-gateway',
     '-v', `${dir}:/config`, '-e', 'PUID=1000', '-e', 'PGID=1000', ARR_MCP_IMAGE);
   const port = docker('port', name, '6060/tcp').split('\n')[0]!.split(':').pop()!;
-  for (let i = 0; i < 100; i++) {
+  let up = false;
+  for (let i = 0; i < 100 && !up; i++) {
     try {
-      if ((await fetch(`http://127.0.0.1:${port}/healthz`)).ok) break;
+      up = (await fetch(`http://127.0.0.1:${port}/healthz`)).ok;
     } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 200));
+    if (!up) await new Promise((r) => setTimeout(r, 200));
+  }
+  if (!up) {
+    try { docker('rm', '-f', name); } catch { /* already gone */ }
+    throw new Error('fixture arr-mcp did not become healthy within 20 s');
   }
   let stopped = false;
   const stopArrMcp = () => {
