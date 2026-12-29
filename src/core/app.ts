@@ -9,5 +9,6 @@ export function createApp(_deps: Deps): Hono {
     c.header('Cache-Control', 'no-store');
     return c.text('ok');
   });
+  app.all('/healthz', (c) => c.text('method not allowed', 405));
   return app;
 }

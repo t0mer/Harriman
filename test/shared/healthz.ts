@@ -8,8 +8,8 @@ export function healthzSuite(call: (path: string, init?: RequestInit) => Promise
     expect(await res.text()).toBe('ok');
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
-  it('POST /healthz is not served', async () => {
+  it('POST /healthz answers 405', async () => {
     const res = await call('/healthz', { method: 'POST' });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(405);
   });
 }
