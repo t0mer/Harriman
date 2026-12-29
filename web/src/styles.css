@@ -9,6 +9,8 @@
   --accent: #1d4ed8;
   --accent-text: #ffffff;
   --danger: #b42318;
+  --warn: #8a5a00;
+  --ok: #1a7f37;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -20,7 +22,20 @@
     --accent: #6c9cff;
     --accent-text: #0b1020;
     --danger: #ff8a80;
+    --warn: #f0b429;
+    --ok: #56d364;
   }
+}
+/* An explicit choice wins over the system setting. */
+:root[data-theme='light'] {
+  --bg: #f6f7f9; --surface: #ffffff; --text: #14181f; --muted: #5b6573; --border: #d5dae1;
+  --accent: #1d4ed8; --accent-text: #ffffff; --danger: #b42318; --warn: #8a5a00; --ok: #1a7f37;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #0e1116; --surface: #171b22; --text: #e8ebf0; --muted: #9aa4b2; --border: #2b323d;
+  --accent: #6c9cff; --accent-text: #0b1020; --danger: #ff8a80; --warn: #f0b429; --ok: #56d364;
+  color-scheme: dark;
 }
 body {
   background: var(--bg);

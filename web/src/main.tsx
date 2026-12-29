@@ -1,18 +1,37 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Home } from './Home.tsx';
+import { queryClient } from './data/client.ts';
+import { useMeta } from './data/hooks.ts';
 import { Login } from './Login.tsx';
+import { CalendarPage, GapsPage, Overview, SystemPage } from './pages/pages.tsx';
 import { isLoginPath } from './returnPath.ts';
 import { useLocation } from './router.ts';
+import { Layout } from './ui/Layout.tsx';
 import './styles.css';
+
+const PAGES: Record<string, () => React.JSX.Element> = { '/': Overview, '/calendar': CalendarPage, '/gaps': GapsPage, '/system': SystemPage };
+
+function Shell({ here }: { here: string }) {
+  const meta = useMeta();
+  const kiosk = new URLSearchParams(location.search).get('kiosk') === '1';
+  const Page = PAGES[here.split('?')[0] ?? '/'];
+  return (
+    <Layout here={here} kiosk={kiosk} defaultTheme={meta.data?.theme}>
+      {Page ? <Page /> : <p className="text-[var(--muted)]">Page not found.</p>}
+    </Layout>
+  );
+}
 
 function App() {
   const here = useLocation();
-  return isLoginPath(here) ? <Login /> : <Home here={here} />;
+  return isLoginPath(here) ? <Login /> : <Shell here={here} />;
 }
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
-    <App />
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
   </StrictMode>,
 );
