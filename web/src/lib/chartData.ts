@@ -77,3 +77,30 @@ export function calendarBuckets(items: Pick<CalendarRow, 'date' | 'kind'>[], tod
   }
   return buckets;
 }
+
+export type GapRow = { service: string; missing: number; upgradable: number };
+
+const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : 0);
+
+/** Missing and upgradable per service, from the `counts` arr-mcp reports with each list. */
+export function gapsByService(missing: Record<string, unknown> | undefined, upgradable: Record<string, unknown> | undefined): { rows: GapRow[]; max: number; missing: number; upgradable: number } {
+  const names = new Set([...Object.keys(missing ?? {}), ...Object.keys(upgradable ?? {})]);
+  const rows = [...names]
+    .map((service): GapRow => ({ service, missing: count(missing?.[service]), upgradable: count(upgradable?.[service]) }))
+    .filter((r) => r.missing + r.upgradable > 0)
+    .sort((a, b) => b.missing + b.upgradable - (a.missing + a.upgradable) || a.service.localeCompare(b.service));
+  return { rows, max: Math.max(0, ...rows.flatMap((r) => [r.missing, r.upgradable])), missing: rows.reduce((n, r) => n + r.missing, 0), upgradable: rows.reduce((n, r) => n + r.upgradable, 0) };
+}
+
+export type RequestStatusKey = 'pending' | 'approved' | 'declined' | 'failed' | 'completed' | 'unknown';
+const REQUEST_ORDER: RequestStatusKey[] = ['pending', 'approved', 'declined', 'failed', 'completed', 'unknown'];
+const REQUEST_LABEL: Record<RequestStatusKey, string> = { pending: 'Pending', approved: 'Approved', declined: 'Declined', failed: 'Failed', completed: 'Completed', unknown: 'Unknown' };
+
+export function requestsByStatus(items: { status: string }[]): { total: number; groups: { key: RequestStatusKey; label: string; count: number }[] } {
+  const counts = new Map<RequestStatusKey, number>();
+  for (const r of items) {
+    const k = (REQUEST_ORDER as string[]).includes(r.status) ? (r.status as RequestStatusKey) : 'unknown';
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return { total: items.length, groups: REQUEST_ORDER.filter((k) => counts.has(k)).map((k) => ({ key: k, label: REQUEST_LABEL[k], count: counts.get(k) ?? 0 })) };
+}

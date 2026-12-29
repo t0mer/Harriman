@@ -62,3 +62,35 @@ describe('calendarBuckets', () => {
     expect(b[1]?.movie).toBe(1);
   });
 });
+
+import { gapsByService, requestsByStatus } from '../../web/src/lib/chartData.ts';
+
+describe('gapsByService', () => {
+  it('merges the two count maps per service, biggest first, dropping services with nothing', () => {
+    const r = gapsByService({ lidarr: 3, 'radarr/Kids': 0, 'radarr/Parents': 1, 'sonarr/Parents': 7 }, { 'sonarr/Parents': 2, 'radarr/Kids': 0, lidarr: 0 });
+    expect(r.rows).toEqual([
+      { service: 'sonarr/Parents', missing: 7, upgradable: 2 },
+      { service: 'lidarr', missing: 3, upgradable: 0 },
+      { service: 'radarr/Parents', missing: 1, upgradable: 0 },
+    ]);
+    expect(r.max).toBe(7);
+    expect(r.missing).toBe(11);
+    expect(r.upgradable).toBe(2);
+  });
+  it('copes with missing maps and non-numbers', () => {
+    expect(gapsByService(undefined, undefined)).toEqual({ rows: [], max: 0, missing: 0, upgradable: 0 });
+    expect(gapsByService({ a: 'x' as never, b: -2, c: 1.5, d: 4 }, undefined).rows).toEqual([{ service: 'd', missing: 4, upgradable: 0 }]);
+  });
+});
+
+describe('requestsByStatus', () => {
+  const r = (status: string) => ({ status });
+  it('counts by status in a fixed order and keeps only the ones that occur', () => {
+    const s = requestsByStatus([r('completed'), r('pending'), r('pending'), r('failed'), r('weird'), r('approved')]);
+    expect(s.groups.map((g) => [g.key, g.count])).toEqual([['pending', 2], ['approved', 1], ['failed', 1], ['completed', 1], ['unknown', 1]]);
+    expect(s.total).toBe(6);
+  });
+  it('is empty for no requests', () => {
+    expect(requestsByStatus([])).toEqual({ total: 0, groups: [] });
+  });
+});
