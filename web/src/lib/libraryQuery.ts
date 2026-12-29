@@ -91,3 +91,47 @@ export function openTarget(p: URLSearchParams): OpenTarget | undefined {
   if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(id) || /^\.+$/.test(id)) return undefined;
   return { service, id };
 }
+
+// The last applied filters are remembered in the browser, so coming back to the Library puts you
+// where you were. Storage can throw (private mode, blocked cookies), so every access is guarded.
+const SAVED_KEY = 'harriman-library-filters';
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+const browserStore = (): Store | undefined => {
+  try {
+    return localStorage;
+  } catch {
+    return undefined;
+  }
+};
+
+export function loadFilters(store: Store | undefined = browserStore()): Filters {
+  try {
+    const raw = store?.getItem(SAVED_KEY);
+    const v: unknown = raw ? JSON.parse(raw) : undefined;
+    const out: Filters = {};
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      for (const k of FILTERS) {
+        const x = (v as Record<string, unknown>)[k];
+        if (typeof x === 'string' && x.length > 0 && x.length <= 100) out[k] = x;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveFilters(f: Filters, store: Store | undefined = browserStore()): void {
+  try {
+    if (Object.keys(f).length === 0) store?.removeItem(SAVED_KEY);
+    else store?.setItem(SAVED_KEY, JSON.stringify(f));
+  } catch { /* the filters just last until the page is left */ }
+}
+
+export const clearSavedFilters = (store: Store | undefined = browserStore()): void => saveFilters({}, store);
+
+export function withFilters(p: URLSearchParams, f: Filters): URLSearchParams {
+  const q = new URLSearchParams(p);
+  for (const [k, v] of Object.entries(f)) q.set(k, v);
+  return q;
+}

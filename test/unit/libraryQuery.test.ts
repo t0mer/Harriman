@@ -65,3 +65,47 @@ describe('library URL state', () => {
     });
   });
 });
+
+import { clearSavedFilters, loadFilters, saveFilters, withFilters } from '../../web/src/lib/libraryQuery.ts';
+
+const memory = (initial: Record<string, string> = {}) => {
+  const data = new Map(Object.entries(initial));
+  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k), data };
+};
+
+describe('remembered library filters', () => {
+  it('saves and loads the filters', () => {
+    const s = memory();
+    saveFilters({ kind: 'movie', sort: 'title' }, s);
+    expect(loadFilters(s)).toEqual({ kind: 'movie', sort: 'title' });
+  });
+  it('saving no filters forgets them', () => {
+    const s = memory();
+    saveFilters({ kind: 'movie' }, s);
+    saveFilters({}, s);
+    expect(loadFilters(s)).toEqual({});
+    expect(s.data.size).toBe(0);
+  });
+  it('clearing forgets them', () => {
+    const s = memory();
+    saveFilters({ genre: 'Drama' }, s);
+    clearSavedFilters(s);
+    expect(loadFilters(s)).toEqual({});
+  });
+  it.each(['', 'not json', '[]', '"x"', 'null', '{"kind":5}', '{"bogus":"x"}'])('ignores a damaged value %j', (v) => {
+    expect(loadFilters(memory({ 'harriman-library-filters': v }))).toEqual({});
+  });
+  it('only ever loads the known filters, as short strings', () => {
+    const s = memory({ 'harriman-library-filters': JSON.stringify({ kind: 'movie', evil: 'x', open: 'radarr:1', offset: '40', genre: 'x'.repeat(500) }) });
+    expect(loadFilters(s)).toEqual({ kind: 'movie' });
+  });
+  it('works when storage throws (private mode)', () => {
+    const boom = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); }, removeItem: () => { throw new Error('denied'); } };
+    expect(() => saveFilters({ kind: 'movie' }, boom)).not.toThrow();
+    expect(loadFilters(boom)).toEqual({});
+    expect(() => clearSavedFilters(boom)).not.toThrow();
+  });
+  it('withFilters puts them on the URL and keeps kiosk', () => {
+    expect(withFilters(new URLSearchParams('kiosk=1'), { kind: 'movie', sort: 'year' }).toString()).toBe('kiosk=1&kind=movie&sort=year');
+  });
+});
