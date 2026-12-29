@@ -231,3 +231,29 @@ test('every clickable tile shows the pointer cursor, with or without a poster', 
   expect(cursors).toHaveLength(20);
   expect(new Set(cursors)).toEqual(new Set(['pointer']));
 });
+
+test('the details card links to IMDb when the title has an IMDb id, and only then', async ({ page }) => {
+  await stubImages(page);
+  await page.route('**/api/library**', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { data: { items: Record<string, unknown>[] } };
+    body.data.items.forEach((i, n) => { delete i['acquisition']; i['ids'] = n === 0 ? { imdb: 'tt0078748' } : n === 1 ? { imdb: 'javascript:alert(1)' } : {}; });
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.route(/\/api\/(title|poster)/, (route) => route.abort());
+  await signIn(page, '/library?sort=title');
+  const tiles = page.getByTestId('tile');
+  await expect(tiles).toHaveCount(20);
+  await tiles.nth(0).getByRole('button').click();
+  const link = page.getByRole('dialog', { name: 'Details' }).getByRole('link', { name: /IMDb/ });
+  await expect(link).toHaveAttribute('href', 'https://www.imdb.com/title/tt0078748/');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', /noopener/);
+  await page.keyboard.press('Escape');
+  await tiles.nth(1).getByRole('button').click(); // a malformed id never becomes a link
+  await expect(page.getByRole('dialog', { name: 'Details' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Details' }).getByRole('link', { name: /IMDb/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await tiles.nth(2).getByRole('button').click(); // no id, no link
+  await expect(page.getByRole('dialog', { name: 'Details' }).getByRole('link', { name: /IMDb/ })).toHaveCount(0);
+});

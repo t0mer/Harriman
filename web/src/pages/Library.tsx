@@ -5,6 +5,7 @@ import type { PanelResponse } from '../../../src/shared/types.ts';
 import { LIBRARY_PAGE_SIZE, type LibraryItem } from '../../../src/shared/library.ts';
 import { useDetails, useLibrary, usePoster, useTitle } from '../data/hooks.ts';
 import { cn } from '../lib/cn.ts';
+import { imdbUrl } from '../lib/links.ts';
 import { formatBytes, formatClock } from '../lib/format.ts';
 import { apiQuery, filtersFrom, isLookup, openTarget, withOffset, withOpen, type OpenTarget } from '../lib/libraryQuery.ts';
 import { navigate } from '../router.ts';
@@ -196,6 +197,9 @@ function DetailsDialog({ target, item, onClose }: { target?: OpenTarget; item?: 
                   {d.hasFile !== undefined && <><dt className="text-[var(--muted)]">On disk</dt><dd>{d.hasFile ? 'Yes' : 'No'}</dd></>}
                   {d.quality && <><dt className="text-[var(--muted)]">Quality</dt><dd><T>{d.quality}</T></dd></>}
                   {d.sizeBytes !== undefined && <><dt className="text-[var(--muted)]">Size</dt><dd>{formatBytes(d.sizeBytes)}</dd></>}
+                  {imdbUrl(d.ids) && (
+                    <><dt className="text-[var(--muted)]">Link</dt><dd><a href={imdbUrl(d.ids)} target="_blank" rel="noopener noreferrer" className="rounded underline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">IMDb<span className="sr-only"> (opens in a new tab)</span></a></dd></>
+                  )}
                   {d.presence && <><dt className="text-[var(--muted)]">In</dt><dd><T>{presenceLabel(d.presence)}</T></dd></>}
                   {d.playback && <><dt className="text-[var(--muted)]">Watched by</dt><dd><T>{d.playback.user}</T>: {d.playback.watched ? 'yes' : 'no'}{d.playback.playCount ? ` (${d.playback.playCount}×)` : ''}</dd></>}
                   {d.genres && d.genres.length > 0 && <><dt className="text-[var(--muted)]">Genres</dt><dd><T>{d.genres.join(', ')}</T></dd></>}
