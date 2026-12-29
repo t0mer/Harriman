@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe } from 'vitest';
 import { createApp } from '../../src/core/app.ts';
 import { parseConfig } from '../../src/core/config.ts';
 import { gatewayFromConfig } from '../../src/core/mcp/gateway.ts';
-import { MemoryLoginThrottle, MemorySessionStore } from '../../src/platform/node/memoryStore.ts';
+import { createRefresher } from '../../src/core/store/refresh.ts';
+import { MemoryLoginThrottle, MemorySessionStore, MemorySnapshotStore } from '../../src/platform/node/memoryStore.ts';
 import { startStack, type Stack } from '../fixtures/stack/stack.ts';
 import { TEST_PASS, TEST_USER } from '../shared/auth.ts';
 import { panelsSuite } from '../shared/panels.ts';
@@ -17,7 +18,7 @@ beforeAll(async () => {
     HARRIMAN_USERNAME: TEST_USER, HARRIMAN_PASSWORD: TEST_PASS,
   });
   app = createApp({
-    config, gateway: gatewayFromConfig(config, 'contract'), sessions: new MemorySessionStore(),
+    config, gateway: gatewayFromConfig(config, 'contract'), refresher: createRefresher({ store: new MemorySnapshotStore(), now: Date.now, log: () => {} }), sessions: new MemorySessionStore(),
     throttle: new MemoryLoginThrottle(), clientAddress: testIp, secureCookie: false, version: 'contract',
   });
 });

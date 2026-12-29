@@ -6,11 +6,10 @@ import { cookieName, createSessionService } from './auth/session.ts';
 import type { Config } from './config.ts';
 import { throttleKey } from './auth/throttle.ts';
 import { addHealthz } from './health.ts';
-import { MESSAGES, McpCallError } from './mcp/errors.ts';
 import type { Gateway } from './mcp/gateway.ts';
-import { PANELS, configuredServices, isPanelId, loadPanel, visiblePanels } from './panels/index.ts';
+import { PANELS, configuredServices, isPanelId, servePanel, visiblePanels, type Refresher } from './panels/index.ts';
 import { healthPanel } from './panels/health.ts';
-import type { Meta, PanelResponse } from '../shared/types.ts';
+import type { Meta } from '../shared/types.ts';
 import { SECURITY_HEADERS } from './security.ts';
 import type { LoginThrottle, SessionStore } from './store/types.ts';
 
@@ -18,6 +17,8 @@ export type Deps = {
   config: Config;
   /** arr-mcp, the only upstream Harriman talks to. */
   gateway: Gateway;
+  /** Cache and refresh rules; arr-mcp is only called through it. */
+  refresher: Refresher;
   sessions: SessionStore;
   throttle: LoginThrottle;
   /** Client address for throttling: socket address on Node, CF-Connecting-IP on the Worker. */
@@ -151,17 +152,10 @@ export function createApp(deps: Deps): Hono {
     return c.body(null, 204);
   });
 
-  const toError = (err: unknown) =>
-    err instanceof McpCallError ? err : new McpCallError('bad_response', MESSAGES.bad);
-
   app.get('/api/meta', async (c) => {
     // Configured services come from the health panel; if arr-mcp is down, none are known yet.
-    let services: string[] = [];
-    try {
-      services = configuredServices((await loadPanel(healthPanel, deps.gateway, log, now)).data as never);
-    } catch (err) {
-      log({ level: 'warn', event: 'meta_health_failed', kind: toError(err).kind });
-    }
+    const h = await servePanel(healthPanel, deps.refresher, deps.gateway, log, now);
+    const services = h.body.data ? configuredServices(h.body.data) : [];
     const meta: Meta = { version: deps.version, theme: config.DEFAULT_THEME, panels: visiblePanels(services), services };
     return c.json(meta);
   });
@@ -169,14 +163,8 @@ export function createApp(deps: Deps): Hono {
   app.get('/api/panels/:id', async (c) => {
     const id = c.req.param('id');
     if (!isPanelId(id)) return c.json({ error: 'not_found' }, 404);
-    try {
-      return c.json(await loadPanel(PANELS[id], deps.gateway, log, now));
-    } catch (err) {
-      const e = toError(err);
-      log({ level: 'warn', event: 'panel_failed', panel: id, kind: e.kind });
-      const body: PanelResponse<never> = { data: null, fetchedAt: null, stale: false, degraded: [], error: { kind: e.kind, message: e.message } };
-      return c.json(body, 502);
-    }
+    const r = await servePanel(PANELS[id], deps.refresher, deps.gateway, log, now);
+    return c.json(r.body, r.status);
   });
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));

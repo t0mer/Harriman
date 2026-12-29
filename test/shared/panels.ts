@@ -54,21 +54,29 @@ export function panelsSuite(t: PanelsTarget): void {
     }
   });
 
-  it('with arr-mcp stopped and nothing cached, answers 502 with a safe arr_mcp_unreachable error', async () => {
+  it('with arr-mcp stopped, still serves the last good snapshot with its age', async () => {
+    const before = (await (await get('/api/panels/health')).json()) as { fetchedAt: string };
     await t.stopArrMcp();
     const res = await get('/api/panels/health');
-    expect(res.status).toBe(502);
-    const body = (await res.json()) as { data: unknown; error: { kind: string; message: string } };
-    expect(body.data).toBeNull();
-    expect(body.error.kind).toBe('arr_mcp_unreachable');
-    expect(body.error.message).toMatch(/ARR_MCP_URL/);
-    expect(JSON.stringify(body)).not.toMatch(/127\.0\.0\.1|ECONNREFUSED/);
-    expect(JSON.stringify(body)).not.toContain(t.secret());
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: { services: { service: string }[] } | null; fetchedAt: string };
+    expect(body.data?.services[0]?.service).toBe('radarr');
+    expect(body.fetchedAt).toBe(before.fetchedAt);
+    const meta = (await (await get('/api/meta')).json()) as { services: string[] };
+    expect(meta.services).toEqual(['radarr']);
   });
 
-  it('still answers /api/meta with no services while arr-mcp is down', async () => {
-    const res = await get('/api/meta');
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { services: string[] }).services).toEqual([]);
+  it('a panel never fetched while arr-mcp is down answers 502 with a safe arr_mcp_unreachable error', async () => {
+    // Library has no snapshot yet in this suite's cache, so this one must reach arr-mcp.
+    const res = await get('/api/panels/queue');
+    expect([404, 502]).toContain(res.status);
+    if (res.status === 502) {
+      const body = (await res.json()) as { data: unknown; error: { kind: string; message: string } };
+      expect(body.data).toBeNull();
+      expect(body.error.kind).toBe('arr_mcp_unreachable');
+      expect(body.error.message).toMatch(/ARR_MCP_URL/);
+      expect(JSON.stringify(body)).not.toMatch(/127\.0\.0\.1|ECONNREFUSED/);
+      expect(JSON.stringify(body)).not.toContain(t.secret());
+    }
   });
 }

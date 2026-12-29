@@ -1,9 +1,10 @@
 import type { Context } from 'hono';
 import { createApp, type Deps } from '../../src/core/app.ts';
 import { parseConfig } from '../../src/core/config.ts';
+import { createRefresher } from '../../src/core/store/refresh.ts';
 import { McpCallError } from '../../src/core/mcp/errors.ts';
 import type { Gateway } from '../../src/core/mcp/gateway.ts';
-import { MemoryLoginThrottle, MemorySessionStore } from '../../src/platform/node/memoryStore.ts';
+import { MemoryLoginThrottle, MemorySessionStore, MemorySnapshotStore } from '../../src/platform/node/memoryStore.ts';
 import { TEST_PASS, TEST_USER } from '../shared/auth.ts';
 
 export const baseEnv = {
@@ -29,6 +30,7 @@ export function makeApp(over: Partial<Deps> & { env?: Record<string, string> } =
   const app = createApp({
     config: parseConfig({ ...baseEnv, ...env }),
     gateway: downGateway,
+    refresher: createRefresher({ store: new MemorySnapshotStore(), now: over.clock ?? Date.now, log: () => {} }),
     sessions: store,
     throttle,
     clientAddress: testIp,

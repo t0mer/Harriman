@@ -7,7 +7,8 @@ import { createApp } from '../../core/app.ts';
 import { parseConfig } from '../../core/config.ts';
 import { gatewayFromConfig } from '../../core/mcp/gateway.ts';
 import { resolveEnv } from './env.ts';
-import { MemoryLoginThrottle, MemorySessionStore } from './memoryStore.ts';
+import { createRefresher } from '../../core/store/refresh.ts';
+import { MemorySnapshotStore, MemoryLoginThrottle, MemorySessionStore } from './memoryStore.ts';
 
 const log = (event: Record<string, unknown>) => console.log(JSON.stringify(event));
 
@@ -27,9 +28,11 @@ const noop = async () => {};
 const staticHandler: Handler = async (c, next) => (await files(c, noop)) ?? index(c, next);
 
 const version = process.env['HARRIMAN_VERSION'] ?? 'dev';
+const gateway = gatewayFromConfig(config, version);
 const app = createApp({
   config,
-  gateway: gatewayFromConfig(config, version),
+  gateway,
+  refresher: createRefresher({ store: new MemorySnapshotStore(), now: Date.now, log }),
   sessions: new MemorySessionStore(),
   throttle: new MemoryLoginThrottle(),
   // Socket address only. X-Forwarded-For is client-controlled and is never trusted.
