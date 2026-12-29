@@ -131,3 +131,25 @@ test('respects reduced motion: no animations run', async ({ page }) => {
   const animated = await page.evaluate(() => document.getAnimations().length);
   expect(animated).toBe(0);
 });
+
+test('overview charts: disk space, download queue and releases per day, with the status strip last', async ({ page }) => {
+  await signIn(page);
+  const disk = page.getByRole('region', { name: 'Disk space' });
+  await expect(disk.getByRole('img')).toHaveAttribute('aria-label', /% used, .* free of /);
+  await expect(disk).toContainText('% used');
+  const queue = page.getByRole('region', { name: 'Download queue' });
+  await expect(queue.getByRole('img')).toHaveAttribute('aria-label', /Queue by state: 1 downloading/);
+  await expect(queue).toContainText('Downloading');
+  const releases = page.getByRole('region', { name: 'Releases per day' });
+  await expect(releases.getByRole('img')).toHaveAttribute('aria-label', /Releases per day, \d+ movies?, /);
+  await expect(releases).toContainText('Movies');
+  // Every chart carries its numbers as text, and the status strip is the last thing on the page.
+  const strip = page.getByTestId('status-strip');
+  const last = await page.evaluate(() => {
+    const strip = document.querySelector('[data-testid="status-strip"]');
+    const panels = [...document.querySelectorAll('main section')];
+    return strip !== null && panels.every((p) => (p.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+  });
+  expect(last).toBe(true);
+  await expect(strip).toBeVisible();
+});
