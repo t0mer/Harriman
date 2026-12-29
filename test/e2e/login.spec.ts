@@ -70,3 +70,12 @@ test('page makes no request outside its own origin and loads nothing inline', as
   expect(external).toEqual([]);
   expect(violations).toEqual([]);
 });
+
+test('the favicon is public, linked from the page and served as SVG', async ({ page, request }) => {
+  await page.goto('/login');
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
+  const res = await request.get('/favicon.svg');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toContain('image/svg+xml');
+  expect(await res.text()).not.toMatch(/<script/i);
+});
