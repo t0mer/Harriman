@@ -1,5 +1,5 @@
 import { throttleDecision, PER_IP_WINDOW_MS } from '../../core/auth/throttle.ts';
-import { MAX_SESSIONS, type LoginThrottle, type SessionRecord, type SessionStore, type ThrottleVerdict } from '../../core/store/types.ts';
+import { LRU_MAX, MAX_SESSIONS, isDynamicKey, type LoginThrottle, type SessionRecord, type SessionStore, type Snapshot, type SnapshotStore, type ThrottleVerdict } from '../../core/store/types.ts';
 
 export class MemorySessionStore implements SessionStore {
   private readonly sessions = new Map<string, SessionRecord>();
@@ -51,6 +51,29 @@ export class MemoryLoginThrottle implements LoginThrottle {
     if (own && i >= 0) own.splice(i, 1);
     const j = this.all.lastIndexOf(now);
     if (j >= 0) this.all.splice(j, 1);
+    return Promise.resolve();
+  }
+}
+
+export class MemorySnapshotStore implements SnapshotStore {
+  private readonly entries = new Map<string, Snapshot>();
+
+  get(key: string): Promise<Snapshot | undefined> {
+    const snap = this.entries.get(key);
+    if (snap && isDynamicKey(key)) {
+      this.entries.delete(key); // re-insert: Map order is the recency order
+      this.entries.set(key, snap);
+    }
+    return Promise.resolve(snap);
+  }
+  put(key: string, snapshot: Snapshot): Promise<void> {
+    this.entries.delete(key);
+    this.entries.set(key, snapshot);
+    let dynamic = [...this.entries.keys()].filter(isDynamicKey);
+    while (dynamic.length > LRU_MAX) {
+      this.entries.delete(dynamic[0] as string);
+      dynamic = dynamic.slice(1);
+    }
     return Promise.resolve();
   }
 }

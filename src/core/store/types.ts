@@ -28,3 +28,17 @@ export interface LoginThrottle {
   attempt(key: string, now: number): Promise<ThrottleVerdict>;
   release(key: string, now: number): Promise<void>;
 }
+
+/** The last good answer for a key. Errors never replace it. */
+export type Snapshot = { data: unknown; degraded: string[]; fetchedAt: number };
+
+export interface SnapshotStore {
+  /** Reading a library/details entry marks it as recently used (LRU). */
+  get(key: string): Promise<Snapshot | undefined>;
+  /** Keeps at most LRU_MAX library/details entries, evicting the least recently used. */
+  put(key: string, snapshot: Snapshot): Promise<void>;
+}
+
+/** Library and details keys are unbounded (one per filter combination or title), so they are an LRU. */
+export const isDynamicKey = (key: string): boolean => key.startsWith('library:') || key.startsWith('details:');
+export const LRU_MAX = 200;
