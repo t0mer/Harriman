@@ -1,5 +1,7 @@
 import { ImageOff } from 'lucide-react';
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { DetailsData } from '../../../src/shared/library.ts';
+import type { PanelResponse } from '../../../src/shared/types.ts';
 import { LIBRARY_PAGE_SIZE, type LibraryItem } from '../../../src/shared/library.ts';
 import { useDetails, useLibrary, usePoster, useTitle } from '../data/hooks.ts';
 import { cn } from '../lib/cn.ts';
@@ -39,6 +41,7 @@ export function LibraryPage() {
   const filters = filtersFrom(params);
   const offset = Number(params.get('offset') ?? 0) || 0;
   const open = openTarget(params);
+  const [local, setLocal] = useState<LibraryItem | undefined>();
 
   function onFilter(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -119,7 +122,10 @@ export function LibraryPage() {
                     {target ? (
                       <a href={here(withOpen(params, target))} onClick={(e) => { if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) { e.preventDefault(); navigate(here(withOpen(params, target))); } }}
                         className="block rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">{tile}</a>
-                    ) : <div>{tile}</div>}
+                    ) : (
+                      // Nothing to look up by (no id): show what the library itself knows, no request needed.
+                      <button type="button" onClick={() => setLocal(i)} className="block w-full rounded text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">{tile}</button>
+                    )}
                   </li>
                 );
               })}
@@ -135,6 +141,7 @@ export function LibraryPage() {
         </section>
       )}
       {open && <DetailsDialog target={open} onClose={() => navigate(here(withOpen(params, undefined)), true)} />}
+      {local && !open && <DetailsDialog item={local} onClose={() => setLocal(undefined)} />}
     </>
   );
 }
@@ -148,13 +155,19 @@ function PageLink({ to, children }: { to: string | undefined; children: string }
 const presenceLabel = (p: string): string =>
   p === 'jellyfin_only' ? 'Media server only' : p === 'arr_only' ? 'Not on the media server' : p === 'both' ? 'Media server and *arr' : p;
 
-function DetailsDialog({ target, onClose }: { target: OpenTarget; onClose: () => void }) {
+/** Opens a title: by `target` (asks the server), or from `item` alone when there is nothing to ask by. */
+function DetailsDialog({ target, item, onClose }: { target?: OpenTarget; item?: LibraryItem; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const lookup = isLookup(target) ? target.lookup : undefined;
-  const managed = isLookup(target) ? undefined : target;
+  const lookup = target && isLookup(target) ? target.lookup : undefined;
+  const managed = target && !isLookup(target) ? target : undefined;
   const byId = useDetails(managed?.service, managed?.id);
   const byName = useTitle(lookup);
-  const q = lookup ? byName : byId;
+  const found = usePoster({ kind: item?.kind ?? '', title: item?.title ?? '', year: item?.year, ids: item?.ids ?? {} }, item !== undefined && item.poster === undefined);
+  const poster = item?.poster ?? found.data?.data?.poster;
+  const own: { isPending: false; data: Pick<PanelResponse<DetailsData>, 'data' | 'error'> } | undefined = item
+    ? { isPending: false, data: { data: { kind: item.kind, title: item.title, ids: item.ids, presence: item.presence, ...(item.year !== undefined ? { year: item.year } : {}), ...(item.genres ? { genres: item.genres } : {}), ...(item.playback ? { playback: item.playback } : {}), ...(item.ratings ? { ratings: item.ratings } : {}), ...(poster ? { poster } : {}) } } }
+    : undefined;
+  const q = own ?? (lookup ? byName : byId);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();

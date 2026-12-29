@@ -188,3 +188,30 @@ test('a title only the media server holds opens its details by name and ids', as
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/open=/);
 });
+
+test('a title with no poster and no id still opens, from what the library knows about it', async ({ page }) => {
+  await stubImages(page);
+  await page.route('**/api/library**', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { data: { items: Record<string, unknown>[] } };
+    for (const i of body.data.items) { delete i['acquisition']; delete i['poster']; i['ids'] = {}; i['presence'] = 'jellyfin_only'; i['genres'] = ['Drama']; }
+    await route.fulfill({ response: res, json: body });
+  });
+  let requests = 0;
+  await page.route(/\/api\/(title|poster|details)/, (route) => { requests++; return route.abort(); });
+  await signIn(page, '/library?sort=title');
+  const tiles = page.getByTestId('tile');
+  await expect(tiles).toHaveCount(20);
+  // No poster, no ids: every tile is still something you can open.
+  await expect(tiles.getByRole('button')).toHaveCount(20);
+  await expect(tiles.locator('img')).toHaveCount(0);
+  const title = await tiles.first().locator('span.font-medium').innerText();
+  await tiles.first().getByRole('button').click();
+  const dialog = page.getByRole('dialog', { name: 'Details' });
+  await expect(dialog).toContainText(title);
+  await expect(dialog).toContainText('Media server only');
+  await expect(dialog).toContainText('Drama');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(requests).toBe(0); // nothing to ask the server by, so it never asked
+});
