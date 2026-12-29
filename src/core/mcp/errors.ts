@@ -31,3 +31,17 @@ export const MESSAGES = {
   tool: 'arr-mcp reported an error for this request. Check the arr-mcp logs.',
   bad: 'arr-mcp sent a response Harriman could not understand.',
 } as const;
+
+/**
+ * The text shown for an arr-mcp tool failure. Upstream text can carry hosts and keys, so it is never
+ * forwarded. The one failure a user can fix themselves is recognised and answered with fixed text.
+ */
+export function toolErrorMessage(content: unknown): string {
+  const text = Array.isArray(content)
+    ? content.map((c) => (c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string' ? (c as { text: string }).text : '')).join(' ')
+    : '';
+  if (/no user was named and none is configured/i.test(text)) {
+    return 'arr-mcp has no default user for this service. Set services.seerr.default_user in arr-mcp\'s config.yaml (the Seerr user whose requests to show).';
+  }
+  return MESSAGES.tool;
+}

@@ -1,5 +1,5 @@
 import { Client, StreamableHTTPClientTransport, type FetchLike } from '@modelcontextprotocol/client';
-import { MESSAGES, McpCallError } from './errors.ts';
+import { MESSAGES, McpCallError, toolErrorMessage } from './errors.ts';
 import { assertAllowedTool, type AllowedTool } from './tools.ts';
 import { deepUnfence } from './unfence.ts';
 
@@ -144,7 +144,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
         const res = await client.callTool({ name: tool, arguments: args }, { timeout: opts.timeoutMs });
         if (res.isError) {
           // Upstream error text can carry hosts and URLs; it is deliberately not forwarded.
-          throw new McpCallError('tool_error', MESSAGES.tool);
+          throw new McpCallError('tool_error', toolErrorMessage(res.content));
         }
         const data = res.structuredContent;
         if (data === null || typeof data !== 'object') throw new McpCallError('bad_response', MESSAGES.bad);
