@@ -1,6 +1,7 @@
 import { Hono, type Context, type Handler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { createAccessVerifier, type AccessVerifier } from './auth/access.ts';
 import { credentialTag, verifyCredentials, type Credentials } from './auth/credentials.ts';
 import { cookieName, createSessionService } from './auth/session.ts';
 import type { Config } from './config.ts';
@@ -16,6 +17,8 @@ export type Deps = {
   config: Config;
   /** arr-mcp, the only upstream Harriman talks to. */
   /** Answers the data routes. Give this, or `gateway` and `refresher` to build one in-process. */
+  /** Cloudflare Access verifier. Built from ACCESS_TEAM_DOMAIN and ACCESS_AUD when not given. */
+  access?: AccessVerifier;
   data?: DataBackend;
   gateway?: Gateway;
   /** Cache and refresh rules; arr-mcp is only called through it. */
@@ -78,6 +81,22 @@ export function createApp(deps: Deps): Hono {
   });
 
   addHealthz(app);
+
+  // 3a. Optional Cloudflare Access layer: every /api request, login included, must carry a valid
+  // assertion. It never replaces the login; it sits in front of it.
+  const access =
+    deps.access ??
+    (config.ACCESS_TEAM_DOMAIN && config.ACCESS_AUD ? createAccessVerifier({ teamDomain: config.ACCESS_TEAM_DOMAIN, aud: config.ACCESS_AUD }) : undefined);
+  if (access) {
+    app.use('/api/*', async (c, next) => {
+      if (!(await access.verify(c.req.header('cf-access-jwt-assertion')))) {
+        c.header('Cache-Control', 'no-store');
+        log({ level: 'warn', event: 'access_denied' });
+        return c.json({ error: 'access_required' }, 403);
+      }
+      await next();
+    });
+  }
 
   // 3. Request guards for the API.
   app.use('/api/*', async (c, next) => {
