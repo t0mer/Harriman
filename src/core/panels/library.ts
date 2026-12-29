@@ -116,7 +116,7 @@ export function readCards(cards: unknown): Card[] {
 }
 
 /** Match by ref.service + ref.id first, then by tmdb (film) or tvdb (series) id. Never by position. */
-function matchPoster(item: Omit<LibraryItem, 'poster'>, cards: Card[]): string | undefined {
+export function matchPoster(item: Omit<LibraryItem, 'poster'>, cards: Card[]): string | undefined {
   const a = item.acquisition;
   if (a?.service && a.id !== undefined) {
     const hit = cards.find((c) => c.service === a.service && c.id === String(a.id));

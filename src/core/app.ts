@@ -189,6 +189,7 @@ export function createApp(deps: Deps): Hono {
   app.get('/api/library', forward);
   app.get('/api/poster', forward);
   app.get('/api/title', forward);
+  app.get('/api/search', forward);
   app.get('/api/details/:service/:id', forward);
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));

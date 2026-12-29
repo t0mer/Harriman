@@ -4,6 +4,7 @@ import type { Gateway } from './mcp/gateway.ts';
 import { DETAILS_TTL_MS, mapDetails, parseDetailsTarget } from './panels/details.ts';
 import { healthPanel } from './panels/health.ts';
 import { PANELS, configuredServices, isPanelId, serveKeyed, servePanel, toolFetcher, visiblePanels, type Refresher } from './panels/index.ts';
+import { SEARCH_TTL_MS, mapSearch, parseSearchQuery } from './panels/search.ts';
 import { TITLE_TTL_MS, mapTitleDetails, parseTitleQuery } from './panels/titleDetails.ts';
 import { POSTER_TTL_MS, mapPoster, parsePosterQuery } from './panels/poster.ts';
 import { LIBRARY_TTL_MS, libraryKey, mapLibrary, parseLibraryQuery } from './panels/library.ts';
@@ -59,6 +60,15 @@ export function createDataApp(d: DataDeps): Hono {
     if (!t.ok) return c.json({ error: 'bad_request', message: t.error }, 400);
     const f = toolFetcher(d.gateway, 'get_media_details', { ...t.args }, (x, cards) => mapDetails(x, cards), d.log, 'details');
     const r = await serveKeyed(d.refresher, t.key, DETAILS_TTL_MS, f);
+    return c.json(r.body, r.status);
+  });
+
+  // A text search over the whole library (the *arrs and the media server), for a title by name.
+  app.get('/api/search', async (c) => {
+    const q = parseSearchQuery(new URL(c.req.url).searchParams);
+    if (!q.ok) return c.json({ error: 'bad_request', message: q.error }, 400);
+    const f = toolFetcher(d.gateway, 'search_media', { ...q.args }, mapSearch, d.log, 'search');
+    const r = await serveKeyed(d.refresher, q.key, SEARCH_TTL_MS, f);
     return c.json(r.body, r.status);
   });
 
