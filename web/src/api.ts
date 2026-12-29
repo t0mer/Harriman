@@ -14,7 +14,10 @@ export async function apiGet<T>(path: string, bodyOnError = false): Promise<T> {
   const res = await fetch(path, { headers: { accept: 'application/json' } });
   if (res.status === 401) throw new LoginRequired();
   if (!res.ok && !(bodyOnError && res.status === 502)) throw new ApiError(res.status);
-  return (await res.json()) as T;
+  const body: unknown = await res.json();
+  // A proxy's own JSON 502 is not a panel response: treat anything without the envelope as a failure.
+  if (!res.ok && !(typeof body === 'object' && body !== null && Array.isArray((body as { degraded?: unknown }).degraded))) throw new ApiError(res.status);
+  return body as T;
 }
 
 export type LoginResult = { ok: true } | { ok: false; message: string };

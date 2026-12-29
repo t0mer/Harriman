@@ -38,6 +38,9 @@ test('arr-mcp down: the last data stays on screen with its age and a notice', as
   await expect(downloads).toContainText('8.0 GB'); // the old data, not an error screen
   await expect(downloads).toContainText(/Showing data as of/);
   await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText('Showing data as of');
+  // The status strip must not claim "all good" from an old snapshot.
+  await expect(page.getByTestId('status-strip')).toHaveAttribute('data-status', 'stale');
+  await expect(page.getByTestId('status-strip')).not.toContainText('All good');
 });
 
 test('an expired session while the dashboard is open sends the user to login and stops polling', async ({ page }) => {

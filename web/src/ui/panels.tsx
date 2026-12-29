@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { CalendarRow, HistoryRow, IndexerRow, ListData, PlaybackRow, QueueRow, RequestRow, SubtitleRow, WantedRow } from '../../../src/shared/rows.ts';
 import type { HealthData } from '../../../src/shared/types.ts';
 import { usePanel } from '../data/hooks.ts';
-import { calendarDay, formatBytes, formatDuration, formatEta, formatPercent, localDayKey } from '../lib/format.ts';
+import { calendarDay, formatBytes, formatClock, formatDuration, formatEta, formatPercent, localDayKey } from '../lib/format.ts';
 import { cn } from '../lib/cn.ts';
 import { Panel } from './Panel.tsx';
 import { T } from './Text.tsx';
@@ -33,6 +33,15 @@ export function StatusStrip() {
   }
   const down = d.services.filter((s) => !s.ok);
   const warnings = d.failures;
+  // The last good snapshot is shown when a refresh fails, but it must not claim "all good" about now.
+  if (q.isError || q.data?.error) {
+    return (
+      <div data-testid="status-strip" data-status="stale" className="flex flex-col gap-1 rounded-lg border border-[var(--warn)] bg-[var(--surface)] p-4">
+        <p className="flex items-center gap-2 font-semibold"><XCircle aria-hidden className="size-5 text-[var(--warn)]" />Status unknown</p>
+        <p className="text-sm">Could not refresh. Last known status, as of {formatClock(q.data?.fetchedAt) || 'earlier'}: {down.length} not responding, {warnings.length} warning{warnings.length === 1 ? '' : 's'}.</p>
+      </div>
+    );
+  }
   if (down.length === 0 && warnings.length === 0) {
     return (
       <div data-testid="status-strip" data-status="ok" className="flex items-center gap-2 rounded-lg border border-[var(--ok)] bg-[var(--surface)] p-4 text-[var(--ok)]">
