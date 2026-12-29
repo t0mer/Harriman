@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { CalendarChart, DiskChart, QueueChart } from '../ui/charts.tsx';
 import { useMeta } from '../data/hooks.ts';
 import type { PanelId } from '../../../src/shared/types.ts';
 import { Agenda, Disks, Downloads, Indexers, Missing, NextUp, NowPlaying, RecentActivity, Requests, Scans, Services, StatusStrip, Subtitles, Upcoming, Upgradable, Warnings } from '../ui/panels.tsx';
@@ -16,17 +17,25 @@ export function Overview() {
   const { show, ready } = usePanels();
   return (
     <>
-      <StatusStrip />
       {!ready ? <Loading /> : (
-        <Grid>
-          {show('playing') && <NowPlaying />}
-          {show('queue') && <Downloads />}
-          {show('calendar') && <Upcoming />}
-          {show('history') && <RecentActivity />}
-          {show('requests') && <Requests />}
-          {show('next-up') && <NextUp />}
-        </Grid>
+        <>
+          <Grid>
+            {show('playing') && <NowPlaying />}
+            {show('queue') && <Downloads />}
+            {show('calendar') && <Upcoming />}
+            {show('history') && <RecentActivity />}
+            {show('requests') && <Requests />}
+            {show('next-up') && <NextUp />}
+          </Grid>
+          <Grid>
+            <DiskChart />
+            {show('queue') && <QueueChart />}
+            {show('calendar') && <CalendarChart />}
+          </Grid>
+        </>
       )}
+      {/* Health warnings come last on this page. */}
+      <StatusStrip />
     </>
   );
 }
