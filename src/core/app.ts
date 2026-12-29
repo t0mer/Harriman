@@ -7,20 +7,19 @@ import type { Config } from './config.ts';
 import { throttleKey } from './auth/throttle.ts';
 import { addHealthz } from './health.ts';
 import type { Gateway } from './mcp/gateway.ts';
-import { PANELS, configuredServices, isPanelId, serveKeyed, servePanel, toolFetcher, visiblePanels, type Refresher } from './panels/index.ts';
-import { healthPanel } from './panels/health.ts';
-import { DETAILS_TTL_MS, mapDetails, parseDetailsTarget } from './panels/details.ts';
-import { LIBRARY_TTL_MS, libraryKey, mapLibrary, parseLibraryQuery } from './panels/library.ts';
-import type { Meta } from '../shared/types.ts';
+import { createDataApp, type DataBackend } from './data.ts';
+import type { Refresher } from './panels/index.ts';
 import { SECURITY_HEADERS } from './security.ts';
 import type { LoginThrottle, SessionStore } from './store/types.ts';
 
 export type Deps = {
   config: Config;
   /** arr-mcp, the only upstream Harriman talks to. */
-  gateway: Gateway;
+  /** Answers the data routes. Give this, or `gateway` and `refresher` to build one in-process. */
+  data?: DataBackend;
+  gateway?: Gateway;
   /** Cache and refresh rules; arr-mcp is only called through it. */
-  refresher: Refresher;
+  refresher?: Refresher;
   sessions: SessionStore;
   throttle: LoginThrottle;
   /** Client address for throttling: socket address on Node, CF-Connecting-IP on the Worker. */
@@ -36,6 +35,11 @@ export type Deps = {
 
 const MAX_LOGIN_BODY = 4096;
 const POST_ROUTES = new Set(['/api/login', '/api/logout']);
+
+function localData(deps: Deps): DataBackend {
+  if (!deps.gateway || !deps.refresher) throw new Error('createApp needs `data`, or `gateway` and `refresher`');
+  return createDataApp({ config: deps.config, gateway: deps.gateway, refresher: deps.refresher, version: deps.version, log: deps.log ?? (() => {}), now: deps.clock ?? Date.now });
+}
 
 export function createApp(deps: Deps): Hono {
   const { config } = deps;
@@ -154,36 +158,17 @@ export function createApp(deps: Deps): Hono {
     return c.body(null, 204);
   });
 
-  app.get('/api/meta', async (c) => {
-    // Configured services come from the health panel; if arr-mcp is down, none are known yet.
-    const h = await servePanel(healthPanel, deps.refresher, deps.gateway, log, now);
-    const services = h.body.data ? configuredServices(h.body.data) : [];
-    const meta: Meta = { version: deps.version, theme: config.DEFAULT_THEME, panels: visiblePanels(services), services };
-    return c.json(meta);
-  });
-
-  app.get('/api/panels/:id', async (c) => {
-    const id = c.req.param('id');
-    if (!isPanelId(id)) return c.json({ error: 'not_found' }, 404);
-    const r = await servePanel(PANELS[id], deps.refresher, deps.gateway, log, now);
-    return c.json(r.body, r.status);
-  });
-
-  app.get('/api/library', async (c) => {
-    const q = parseLibraryQuery(new URL(c.req.url).searchParams);
-    if (!q.ok) return c.json({ error: 'bad_request', message: q.error }, 400);
-    const f = toolFetcher(deps.gateway, 'get_library', { ...q.args }, mapLibrary, log, 'library');
-    const r = await serveKeyed(deps.refresher, libraryKey(q.args), LIBRARY_TTL_MS, f);
-    return c.json(r.body, r.status);
-  });
-
-  app.get('/api/details/:service/:id', async (c) => {
-    const t = parseDetailsTarget(c.req.param('service'), c.req.param('id'));
-    if (!t.ok) return c.json({ error: 'bad_request', message: t.error }, 400);
-    const f = toolFetcher(deps.gateway, 'get_media_details', { ...t.args }, (d, cards) => mapDetails(d, cards), log, 'details');
-    const r = await serveKeyed(deps.refresher, t.key, DETAILS_TTL_MS, f);
-    return c.json(r.body, r.status);
-  });
+  // Data routes run after authentication. On the Worker they are answered by the one Durable
+  // Object that owns the cache, the single-flight map and the arr-mcp client.
+  const data = deps.data ?? localData(deps);
+  const forward = async (c: Context) => {
+    const res = await data.fetch(c.req.raw);
+    return new Response(res.body, res); // a mutable copy, so the headers set above can be added
+  };
+  app.get('/api/meta', forward);
+  app.get('/api/panels/:id', forward);
+  app.get('/api/library', forward);
+  app.get('/api/details/:service/:id', forward);
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
