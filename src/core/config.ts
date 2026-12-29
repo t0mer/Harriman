@@ -10,6 +10,14 @@ const schema = z
     ARR_MCP_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
     ARR_MCP_ACCESS_CLIENT_ID: z.string().min(1).optional(),
     ARR_MCP_ACCESS_CLIENT_SECRET: z.string().min(1).optional(),
+    // Optional second layer. The team domain is where signing keys are fetched from, so it must be
+    // exactly https://<team>.cloudflareaccess.com and nothing else.
+    ACCESS_TEAM_DOMAIN: z
+      .string()
+      .transform((v) => v.replace(/\/$/, ''))
+      .refine((v) => /^https:\/\/[a-z0-9][a-z0-9-]*\.cloudflareaccess\.com$/i.test(v), 'must be https://<team>.cloudflareaccess.com')
+      .optional(),
+    ACCESS_AUD: z.string().min(1).optional(),
     HARRIMAN_USERNAME: z.string().min(1).max(64),
     HARRIMAN_PASSWORD: z.string().min(12),
     SESSION_DAYS: z.coerce.number().int().min(1).max(90).default(30),
@@ -25,6 +33,11 @@ const schema = z
     const hasSecret = c.ARR_MCP_ACCESS_CLIENT_SECRET !== undefined;
     if (hasId !== hasSecret) {
       ctx.addIssue({ code: 'custom', path: [hasId ? 'ARR_MCP_ACCESS_CLIENT_SECRET' : 'ARR_MCP_ACCESS_CLIENT_ID'], message: 'required with its pair' });
+    }
+    // Cloudflare Access is two values too: both or neither.
+    const hasTeam = c.ACCESS_TEAM_DOMAIN !== undefined;
+    if (hasTeam !== (c.ACCESS_AUD !== undefined)) {
+      ctx.addIssue({ code: 'custom', path: [hasTeam ? 'ACCESS_AUD' : 'ACCESS_TEAM_DOMAIN'], message: 'required with its pair' });
     }
   });
 
